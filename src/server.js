@@ -19,8 +19,9 @@
  *
  * **这不是谦虚,是它存在的理由**:一个不参与的中间站,不需要被信任。
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync, statSync } from 'node:fs'
 import { createServer as createHttpsServer } from 'node:https'
+import { join } from 'node:path'
 import { Http3Server, quicheLoaded } from '@fails-components/webtransport'
 import { HostRegistry } from './hosts.js'
 import { pumpWebToNode, pumpNodeToWeb } from './pipes.js'
@@ -44,6 +45,12 @@ const quietly = async (fn) => {
  * @param {string} options.cert       PEM
  * @param {string} options.key        PEM
  * @param {string} options.host       监听地址
+ * @param {(line: string) => void} [options.onReport]
+ *   浏览器那边可以把一行诊断 POST 到 `/ajar-report` —— **这是唯一的回话途径**：
+ *   从外面读不到浏览器的控制台，而「什么也没发生」是最难查的一种失败。
+ * @param {Array<{prefix: string, dir: string}>} [options.staticRoutes]
+ *   把某个前缀下的路径映射到本地目录。**clicker 的 worker 与它 import 的
+ *   seam 模块就是从这儿出去的** —— 它们必须由 lodge 提供给浏览器。
  * @param {number} [options.hostPort] 主机端点（裸 QUIC）的端口
  * @param {string} [options.page]     给浏览器的 HTML
  */
@@ -55,12 +62,53 @@ export async function createLodge({
   host = '0.0.0.0',
   hostPort = 0,
   page = '<!doctype html><title>ajar</title><p>lodge 在。</p>',
+  staticRoutes = [],
+  onReport = null,
   log = () => {},
 } = {}) {
   await quicheLoaded
 
   // ── ① 页面 ────────────────────────────────────────────────
+  /** 静态文件的 MIME —— 只覆盖我们真的会发的几种。 */
+  const MIME = {
+    '.js': 'application/javascript; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+  }
+
   const pageServer = createHttpsServer({ cert, key }, (req, res) => {
+    const url = new URL(req.url ?? '/', 'https://x')
+    log(`HTTP ${req.method} ${url.pathname}`)
+
+    // **诊断回话** —— 浏览器跑在另一个进程里，而从外面读不到它的控制台。
+    if (req.method === 'POST' && url.pathname === '/ajar-report') {
+      let body = ''
+      req.on('data', (d) => { body += d })
+      req.on('end', () => {
+        res.writeHead(204); res.end()
+        if (onReport !== null) onReport(body.slice(0, 2000))
+      })
+      return
+    }
+    // **静态路由优先** —— worker 与它的 import 必须能拿到，
+    // 否则那个 worker 装不上，而症状是「页面一直不接管」。
+    for (const { prefix, dir } of staticRoutes) {
+      if (!url.pathname.startsWith(prefix)) continue
+      const rel = url.pathname.slice(prefix.length)
+      // **不许穿越** —— 这一层直接把路径拼到文件系统上
+      if (rel.includes('..')) { res.writeHead(400); return res.end('bad path') }
+      const file = join(dir, rel)
+      if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found') }
+      const ext = file.slice(file.lastIndexOf('.'))
+      const headers = { 'content-type': MIME[ext] ?? 'application/octet-stream' }
+      // **Service Worker 的作用域上限是它脚本所在目录。**
+      // worker 在 `/ajar-public/` 下，而要接管整个 origin —— 没有这个头，
+      // 注册会失败，而错误信息在浏览器控制台里（从外面看不到）。
+      // 实测过：症状是「页面一直在说正在装上」，什么也没发生。
+      if (ext === '.js') headers['service-worker-allowed'] = '/'
+      res.writeHead(200, headers)
+      return res.end(readFileSync(file))
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
     res.end(page)
   })
