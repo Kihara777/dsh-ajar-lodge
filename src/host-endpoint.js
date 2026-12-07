@@ -78,12 +78,19 @@ export function readFrame(stream, limit = 64 * 1024) {
  * @param {import('./hosts.js').HostRegistry} options.registry
  */
 export async function startHostEndpoint({
-  port = 0, host = '0.0.0.0', cert, key, registry, log = () => {},
+  port = 0, host = '0.0.0.0', cert, key, registry,
+  /**
+   * 空闲多久算断。**服务端与客户端的期限取小的那个** ——
+   * 所以两边都要放宽，只改一边没有用（实测踩过）。
+   */
+  maxIdleTimeoutMs = 10 * 60_000,
+  log = () => {},
 }) {
   const server = createQuicServer({
     key, cert,
     // **自定义 ALPN** —— 这条连接不跑 HTTP，只跑我们的报到与流。
     alpn: ['ajar-host/1'],
+    maxIdleTimeoutMs,
   })
 
   server.on('error', (e) => log(`主机端点错误：${e.message}`))
