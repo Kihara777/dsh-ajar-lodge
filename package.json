@@ -4,12 +4,21 @@
   "description": "ajar 的门口那间小屋 —— 中继：只让路，不判断",
   "type": "module",
   "main": "src/server.js",
-  "bin": { "ajar-lodge": "bin/lodge.mjs" },
-  "files": ["src", "bin", "docs"],
+  "bin": {
+    "ajar-lodge": "bin/lodge.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "docs"
+  ],
   "license": "MIT",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "dependencies": {
-    "@fails-components/webtransport": "^1.6.12"
+    "@fails-components/webtransport": "^1.6.12",
+    "@currentspace/http3": "^1.0.0"
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",

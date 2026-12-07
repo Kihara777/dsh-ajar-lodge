@@ -22,6 +22,9 @@
 import { readFileSync } from 'node:fs'
 import { createServer as createHttpsServer } from 'node:https'
 import { Http3Server, quicheLoaded } from '@fails-components/webtransport'
+import { HostRegistry } from './hosts.js'
+import { pumpWebToNode, pumpNodeToWeb } from './pipes.js'
+import { startHostEndpoint } from './host-endpoint.js'
 
 /**
  * 这个库在会话关闭时会把错误推给所有流。
@@ -33,24 +36,6 @@ const quietly = async (fn) => {
 }
 
 /**
- * 一条双向字节管道 —— 把两个「可读可写」的东西接起来。
- *
- * 它不认识内容。**这正是关键**：lodge 搬的是字节，不是消息。
- */
-export function pipe(a, b) {
-  void quietly(async () => {
-    const r = a.getReader()
-    const w = b.getWriter()
-    for (;;) {
-      const { value, done } = await r.read()
-      if (done) break
-      await w.write(value)
-    }
-    await w.close()
-  })
-}
-
-/**
  * 起一个 lodge。
  *
  * @param {object} options
@@ -59,8 +44,7 @@ export function pipe(a, b) {
  * @param {string} options.cert       PEM
  * @param {string} options.key        PEM
  * @param {string} options.host       监听地址
- * @param {(session: object) => void} [options.onSession]
- *   一条 WebTransport 会话进来时调它。**真正的隧道分发在这里接。**
+ * @param {number} [options.hostPort] 主机端点（裸 QUIC）的端口
  * @param {string} [options.page]     给浏览器的 HTML
  */
 export async function createLodge({
@@ -69,8 +53,8 @@ export async function createLodge({
   cert,
   key,
   host = '0.0.0.0',
+  hostPort = 0,
   page = '<!doctype html><title>ajar</title><p>lodge 在。</p>',
-  onSession,
   log = () => {},
 } = {}) {
   await quicheLoaded
@@ -85,7 +69,11 @@ export async function createLodge({
     pageServer.listen(httpPort, host, resolve)
   })
 
-  // ── ② WebTransport ────────────────────────────────────────
+  // ── ② 主机端点 —— hatch 从这里连上来 ──────────────────────
+  const registry = new HostRegistry()
+  const hosts = await startHostEndpoint({ port: hostPort, host, cert, key, registry, log })
+
+  // ── ③ WebTransport ────────────────────────────────────────
   const wt = new Http3Server({
     port: wtPort,
     host,
@@ -116,25 +104,59 @@ export async function createLodge({
         for (;;) {
           const { value: stream, done: sdone } = await streams.read()
           if (sdone) break
-          log('流打开')
-          if (onSession !== undefined) {
-            // 真正的分发交给调用方 —— 它知道该把这条流搬到哪
-            onSession({ session, stream, log })
-          } else {
-            // **没有分发器时原样回声** —— 那是传输探针,不是产品行为
-            pipe(stream.readable, stream.writable)
-          }
+          log(`流打开（在线主机 ${registry.size} 台）`)
+          dispatch(stream)
         }
       })
     }
   })
 
+  /**
+   * **一条浏览器流该去哪。**
+   *
+   * 现在还没有「这条流属于哪个 hostId」的协商 —— 那一步是 A2 之后要做的
+   * （页面带 hostId 进来）。在那之前只有一台主机时就连它。
+   *
+   * 单台的情况下这个兜底是诚实的；多台的情况下它必须变成明确的选择，
+   * **所以这里在多于一台时拒绝**，而不是随便挑一台。
+   */
+  function dispatch(stream) {
+    const online = registry.list()
+    if (online.length === 0) {
+      log('没有主机在线 —— 关闭这条流')
+      void quietly(async () => { await stream.writable.close() })
+      return
+    }
+    if (online.length > 1) {
+      // **不猜**。多台时必须由浏览器说明它要哪一台。
+      log(`有 ${online.length} 台主机在线，而这条流没说它要哪一台 —— 拒绝`)
+      void quietly(async () => { await stream.writable.close() })
+      return
+    }
+    const [hostEntry] = online
+    const entry = registry.get(hostEntry.hostId)
+    const upstream = entry.session.openStream()
+    entry.connections.add(upstream)
+    log(`转发到 ${hostEntry.hostId}`)
+    // **两个方向各搬各的**，lodge 不看内容。
+    // 一边是 Web Streams、一边是 Node 流，所以要各自的搬运器。
+    void pumpWebToNode(stream.readable, upstream)
+    void pumpNodeToWeb(upstream, stream.writable)
+    void quietly(async () => {
+      await new Promise((r) => upstream.once('close', r))
+      entry.connections.delete(upstream)
+    })
+  }
+
   return {
     pagePort: pageServer.address().port,
     wtPort: wt.address().port,
+    hostPort: hosts.port,
+    registry,
     async close() {
       await new Promise((r) => pageServer.close(r))
       wt.stopServer()
+      await hosts.close()
     },
   }
 }

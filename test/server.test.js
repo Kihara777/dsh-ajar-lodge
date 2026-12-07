@@ -47,7 +47,9 @@ test('lodge 起得来，页面拿得到', { skip: !HAVE_CERT }, async () => {
   }
 })
 
-test('**WebTransport 端点回声** —— 传输这一层通了', { skip: !HAVE_CERT }, async () => {
+test('**没有主机在线时，流被关掉** —— 不挂住、不静默', { skip: !HAVE_CERT }, async () => {
+  // 这一条原来是「回声」。现在回声没了：lodge 的职责是**转发**，
+  // 而不是自己回话。没有主机在线时它该关掉流 —— 那比"挂着"或"假装成功"诚实。
   const { WebTransport, quicheLoaded } = await import('@fails-components/webtransport')
   await quicheLoaded
   const cert = readFileSync(CERT, 'utf8')
@@ -59,21 +61,10 @@ test('**WebTransport 端点回声** —— 传输这一层通了', { skip: !HAVE
       serverCertificateHashes: [{ algorithm: 'sha-256', value: fingerprintOf(cert) }],
     })
     await wt.ready
-
     const stream = await wt.createBidirectionalStream()
-    const w = stream.writable.getWriter()
-    await w.write(new TextEncoder().encode('ping'))
-    await w.close()
-
     const r = stream.readable.getReader()
-    const chunks = []
-    for (;;) {
-      const { value, done } = await r.read()
-      if (done) break
-      chunks.push(value)
-    }
-    assert.equal(new TextDecoder().decode(Buffer.concat(chunks)), 'ping')
-
+    const { done } = await r.read()
+    assert.equal(done, true, '没有主机时该关掉流，而不是挂着')
     wt.close()
   } finally {
     await lodge.close()
