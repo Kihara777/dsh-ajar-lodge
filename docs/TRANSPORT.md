@@ -87,12 +87,62 @@ await server.ready       再 address() 取端口
 
 `createDevTls()`（currentspace 那个）也靠 openssl —— **不能用**。
 
+## 实测三：**真浏览器**（2026-12-07，headless Chromium 158）
+
+用 Chromium 158 加载探针页面，两件事一次问清：
+
+```
+http://192.168.31.167:8641/    ← 非 localhost 的明文
+        ↓
+✘ 这个上下文里没有 WebTransport
+  原因大概是：不是安全上下文（需要 HTTPS 或 localhost）
+
+https://192.168.31.167:8642/   ← 自签证书
+        ↓
+✔ WebTransport 存在
+✔ 会话建立
+✔ 回声：ping from https:
+```
+
+**两条都得到了，而且第二条是端到端的：真实浏览器 → QUIC → 回声。**
+
+## ⚠️ 由此得出的前提：**面板必须是 HTTPS**
+
+```
+dsh 面板现在    http://harukax.lan:8625   ← **明文**
+        ↓
+明文不是安全上下文 → **WebTransport 不存在**
+        ↓
+**所以 A 方案有一个前置条件:面板先上 HTTPS**
+```
+
+这不是协议层的问题，是部署层的。而它本来也该做：
+**钥匙和签名在明文 HTTP 上流动，无论协议多好都不成立。**
+
+三条路：
+1. dsh 直接走 HTTPS（自签或证书）
+2. 面板在 `localhost` 打开（那是安全上下文）—— **但那就不再是"远程"了**
+3. 放弃 WebTransport 走 WebSocket —— 那是 B 方案
+
+**她的选择是 A，所以要走 1。**
+
 ## 还没验的
 
 ```
-· 从**浏览器**真的连上来（现在两端都在 Node 里跑）
 · 手机切网时 QUIC 的连接迁移
 · 0-RTT 重连
+        ↓
+**这两条是这条选型的全部收益所在，而它们只能在真机、真网络上验**
 ```
 
-**前两条是这条选型的全部收益所在，而它们只能在真机上验。**
+## 一个必须记的坑（否则会重演）
+
+```
+这个库在会话关闭时，把 WebTransportError **推给所有流的 controller**
+        ↓
+任何一处读循环没接住 reject → 未处理的 rejection **杀掉进程**
+        ↓
+实测:客户端一断开，探针进程就没了
+        ↓
+**所以每一处读循环都要自己收住，再加 process.on('unhandledRejection') 兜底**
+```
