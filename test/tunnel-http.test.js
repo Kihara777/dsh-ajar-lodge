@@ -95,11 +95,21 @@ test('**一个 HTTP 请求穿过中继，落到本机的"dsh"**', { skip: !HAVE_
       }),
     }))))
 
-    const reply = decodeMessage(await layer.open(await reader.readChunk()))
-    assert.equal(reply.ok, true, `隧道返回失败：${reply.code}`)
-    const res = decodeHttpResponse(reply.body)
+    // **回应现在是多块的**：头一块，之后是载荷，最后一块 more:false
+    const head = decodeMessage(await layer.open(await reader.readChunk()))
+    assert.equal(head.ok, true, `隧道返回失败：${head.code}`)
+    assert.equal(head.more, true, '头这一块必须说"还有"')
+    const res = decodeHttpResponse(head.body)
     assert.equal(res.status, 200)
-    const json = JSON.parse(utf8Decode(res.body))
+
+    const chunks = []
+    for (;;) {
+      const part = decodeMessage(await layer.open(await reader.readChunk()))
+      if (part.body.length > 0) chunks.push(part.body)
+      if (part.more !== true) break
+    }
+    const payload = Buffer.concat(chunks.map((c) => Buffer.from(c)))
+    const json = JSON.parse(utf8Decode(payload))
     assert.equal(json.pong, true)
     assert.equal(json.secret, 'dsh 的真实内容', '内容没到')
 
