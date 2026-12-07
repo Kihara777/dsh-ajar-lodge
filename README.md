@@ -12,7 +12,7 @@
 | [dsh-ajar-seam](https://github.com/Kihara777/dsh-ajar-seam) | 接缝 —— 唯一不属于任何一侧的那一个 |
 | **dsh-ajar-lodge** | 门口那间小屋 —— 中继 |
 | [dsh-ajar-hatch](https://github.com/Kihara777/dsh-ajar-hatch) | 从里面看的那个小口 —— 主机 |
-| [dsh-ajar-door](https://github.com/Kihara777/dsh-ajar-door) | 从外面看的那扇 —— 客户端 |
+| [dsh-ajar-clicker](https://github.com/Kihara777/dsh-ajar-clicker) | 你手里那个东西 —— 客户端 |
 
 ## 它做什么
 
