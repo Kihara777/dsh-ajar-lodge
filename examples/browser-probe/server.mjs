@@ -107,9 +107,22 @@ const page = `<!doctype html>
 <pre id="out">准备中…</pre>
 <script>
 const out = document.getElementById('out')
-const log = (s, c) => { out.innerHTML += (c ? '<span class="'+c+'">'+s+'</span>' : s) + '\\n' }
+const inFrame = window.parent !== window
+const log = (s, c) => {
+  out.innerHTML += (c ? '<span class="'+c+'">'+s+'</span>' : s) + '\\n'
+  // **嵌在别人的页面里时,把结果送出去** —— 否则外层看不到(跨源,dump-dom 也看不到)
+  if (inFrame) { try { window.parent.postMessage({ ajar: s }, '*') } catch (e) {} }
+}
 document.getElementById('proto').textContent = location.protocol
 document.getElementById('secure').textContent = window.isSecureContext ? '是' : '否'
+if (window.parent !== window) {
+  try {
+    window.parent.postMessage({
+      ajar: '【内层】origin=' + location.origin + ' 安全上下文=' + (window.isSecureContext ? '是' : '否')
+        + ' WebTransport=' + (typeof WebTransport),
+    }, '*')
+  } catch (e) {}
+}
 
 // **第一件要验的事** —— 明文页面里 WebTransport 存不存在
 if (typeof WebTransport === 'undefined') {
@@ -135,8 +148,58 @@ if (typeof WebTransport === 'undefined') {
 }
 </script>`
 
+/**
+ * **这一页是整个架构的关键验证。**
+ *
+ * 面板现在跑在明文 HTTP 上，而 WebTransport 要安全上下文。
+ * 如果「HTTPS 页面嵌进 HTTP 页面」那个框仍算安全上下文，
+ * 那么面板就**不需要**改成 HTTPS —— 它只要嵌一个来自中继的页面。
+ *
+ * 这一条不能假设。所以让浏览器回答。
+ */
+const framePage = `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ajar iframe 探针</title>
+<style>
+ body{font:15px/1.6 system-ui,sans-serif;margin:0;background:#111;color:#eee}
+ h1{font-size:1rem;padding:.8rem 1rem;margin:0;border-bottom:1px solid #333}
+ .note{padding:.6rem 1rem;color:#999;font-size:.85rem}
+ iframe{width:100%;height:60vh;border:1px solid #333;background:#000}
+</style>
+<h1>外层：<b id="outer">…</b></h1>
+<p class="note">这个框里是 <code>https://…:${HTTPS_PORT}/</code> —— 它自己是不是安全上下文？</p>
+<iframe id="inner" src=""></iframe>
+<pre id="fromInner" style="background:#000;padding:1rem;white-space:pre-wrap;margin:1rem">内层还没有消息…</pre>
+<script>
+document.getElementById('outer').textContent =
+  location.protocol + ' · 外层安全上下文：' + (window.isSecureContext ? '是' : '否')
+// 内层地址在运行时拼 —— 主机名取外层页面的，端口是已知的
+document.getElementById('inner').src = '__INNER__'
+// **内层的结果靠 postMessage 回来** —— 跨源,外层读不到它的 DOM
+window.addEventListener('message', (e) => {
+  const box = document.getElementById('fromInner')
+  if (box.textContent === '内层还没有消息…') box.textContent = ''
+  box.textContent += e.data.ajar + '\\n'
+})
+</script>`
+
 createHttpServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+  // /frame 给的是「HTTP 页面嵌 HTTPS iframe」那一页
+  if (req.url.startsWith('/frame')) {
+    // **内层地址可以由 query 指定** —— 用来分辨「自签证书」与「外层不安全」
+    // 这两个原因里，到底是哪一个让内层不算安全上下文。
+    //
+    //   ?inner=https://localhost:8652/    ← localhost 天生可信,与证书无关
+    //   ?inner=https://192.168.31.167:8652/  ← 自签证书
+    //
+    // 若前者「是」而后者「否」，那就是证书；若两者都「否」，那就是外层。
+    const u = new URL(req.url, 'http://x')
+    const inner = u.searchParams.get('inner')
+      ?? ('https://' + (req.headers.host ?? '').split(':')[0] + ':' + HTTPS_PORT + '/')
+    return res.end(framePage.replace('__INNER__', inner))
+  }
   res.end(page)
 }).listen(HTTP_PORT, HOST, () => {
   console.log(`[http]  http://${HOST}:${HTTP_PORT}/`)
