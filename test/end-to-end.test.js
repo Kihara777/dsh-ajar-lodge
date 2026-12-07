@@ -22,6 +22,7 @@ import {
   generateHybridKeyPair,
   encodePublic,
   decodePublic,
+  nodeBackend,
 } from '../../dsh-ajar-seam/src/index.js'
 
 const CERT = process.env.AJAR_TEST_CERT ?? '/tmp/ajar-probe/cert.pem'
@@ -74,12 +75,12 @@ test('**端到端**：pqNoise 穿过 lodge，请求得到回应', { skip: !HAVE_
     const reader = new ChunkReader(iterateWebReadable(stream.readable))
 
     // ① 握手 —— 客户端是发起方，它只知道主机的公钥
-    const hs = new Handshake({ role: 'initiator', remoteStatic: decodePublic(hostPublic) })
+    const hs = await new Handshake({ role: 'initiator', remoteStatic: decodePublic(hostPublic), backend: nodeBackend }).init()
     const w = stream.writable.getWriter()
-    await w.write(encodeChunk(hs.write(Buffer.alloc(0))))
+    await w.write(encodeChunk(await hs.write(Buffer.alloc(0))))
     const second = await reader.readChunk()
     assert.ok(second !== null, '没收到握手的第二条')
-    hs.read(second)
+    await hs.read(second)
 
     const layer = new RecordLayer({
       send: hs.transport().send,
