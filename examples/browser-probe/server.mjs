@@ -50,6 +50,21 @@ const wt = new Http3Server({
 wt.startServer()
 await wt.ready
 
+/**
+ * **这个库在会话关闭时会把错误推给所有流。**
+ * 未处理的 reject 会直接杀掉进程 —— 实测：客户端一断开，服务端就没了。
+ *
+ * 所以每一处读循环都自己收住错误。这不是防御性编程，是**必须**。
+ */
+const quietly = async (fn) => {
+  try { await fn() } catch { /* 会话/流关掉了，这是正常结束 */ }
+}
+
+// 兜底：任何时候漏掉一处，也别让一个探针进程死掉
+process.on('unhandledRejection', (e) => {
+  console.log('[warn] 未处理的 rejection：', e instanceof Error ? e.message : String(e))
+})
+
 // 会话进来：把它收到的每一条流原样回声
 const sessions = wt.sessionStream('/ajar')
 const reader = sessions.getReader()
@@ -58,12 +73,12 @@ void (async () => {
     const { value: session, done } = await reader.read()
     if (done) break
     console.log('[wt] 会话建立')
-    void (async () => {
+    void quietly(async () => {
       const streams = session.incomingBidirectionalStreams.getReader()
       for (;;) {
         const { value: stream, done: sdone } = await streams.read()
         if (sdone) break
-        void (async () => {
+        void quietly(async () => {
           const r = stream.readable.getReader()
           const w = stream.writable.getWriter()
           for (;;) {
@@ -72,9 +87,9 @@ void (async () => {
             await w.write(value)
           }
           await w.close()
-        })()
+        })
       }
-    })()
+    })
   }
 })()
 
