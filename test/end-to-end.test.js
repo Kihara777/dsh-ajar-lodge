@@ -56,7 +56,7 @@ test('**端到端**：pqNoise 穿过 lodge，请求得到回应', { skip: !HAVE_
         staticKeyPair: hostKeyPair,
         onRequest: async (req) => {
           assert.equal(req.op, 'ping', '主机收到了别的 op')
-          return Buffer.from('pong:' + (req.body?.toString() ?? ''))
+          return new TextEncoder().encode('pong:' + new TextDecoder().decode(req.body ?? new Uint8Array(0)))
         },
       }).catch(() => { /* 断开是正常的 */ })
     },
@@ -86,20 +86,21 @@ test('**端到端**：pqNoise 穿过 lodge，请求得到回应', { skip: !HAVE_
       send: hs.transport().send,
       receive: hs.transport().receive,
       handshakeHash: hs.handshakeHash,
+      backend: nodeBackend,
     })
 
     // ② 一条请求
-    await w.write(encodeChunk(layer.seal(
-      encodeRequest({ id: 1, op: 'ping', body: Buffer.from('hello') }),
+    await w.write(encodeChunk(await layer.seal(
+      encodeRequest({ id: 1, op: 'ping', body: new TextEncoder().encode('hello') }),
     )))
 
     // ③ 一条回应
     const replyChunk = await reader.readChunk()
-    const reply = decodeMessage(layer.open(replyChunk))
+    const reply = decodeMessage(await layer.open(replyChunk))
     assert.equal(reply.kind, 'response')
     assert.equal(reply.id, 1)
     assert.equal(reply.ok, true)
-    assert.equal(reply.body.toString(), 'pong:hello')
+    assert.equal(new TextDecoder().decode(reply.body), 'pong:hello')
 
     wt.close()
   } finally {

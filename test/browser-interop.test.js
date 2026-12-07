@@ -38,7 +38,7 @@ function fingerprintB64(pem) {
 const SEAM = new URL('../../dsh-ajar-seam/src/', import.meta.url).pathname
 const CLICKER = new URL('../../dsh-ajar-clicker/src/', import.meta.url).pathname
 
-test('**浏览器与 Node 握手成功** —— 两边的原语逐字节一致', {
+test('**跨运行时**：浏览器与 Node 握手，并走完一条请求/回应', {
   skip: !HAVE ? '缺证书' : (CHROMIUM === undefined ? '未设 AJAR_CHROMIUM' : false),
 }, async () => {
   const cert = readFileSync(CERT, 'utf8')
@@ -69,6 +69,8 @@ test('**浏览器与 Node 握手成功** —— 两边的原语逐字节一致',
 <script type="module">
 import { Handshake } from '/seam/handshake.js'
 import { browserBackend } from '/clicker/backend-browser.js'
+import { RecordLayer } from '/seam/frame.js'
+import { encodeRequest, decode as decodeMessage } from '/seam/message.js'
 const out = document.getElementById('out')
 const log = (s) => { out.textContent += s + '\\n' }
 log('START')
@@ -119,8 +121,26 @@ try {
   if (second === null) throw new Error('没收到握手第二条')
   await hs.read(second)
   log('HANDSHAKE_OK ' + hs.handshakeHash.length)
+
+  // ② 帧层与消息层 —— **现在它们也是运行时无关的**
+  const layer = new RecordLayer({
+    send: hs.transport().send,
+    receive: hs.transport().receive,
+    handshakeHash: hs.handshakeHash,
+    backend: browserBackend,
+  })
+  await w.write(chunk(await layer.seal(encodeRequest({
+    id: 1, op: 'ping', body: new TextEncoder().encode('from browser'),
+  }))))
+  const replyChunk = await readChunk()
+  if (replyChunk === null) throw new Error('没收到回应')
+  const reply = decodeMessage(await layer.open(replyChunk))
+  if (reply.ok !== true) throw new Error('回应是失败：' + reply.code)
+
+  const text = new TextDecoder().decode(reply.body)
+  log('ECHO ' + text)
   wt.close()
-  await fetch('/report', { method: 'POST', body: 'HANDSHAKE_OK ' + hs.handshakeHash.length })
+  await fetch('/report', { method: 'POST', body: 'ECHO ' + text })
 } catch (e) {
   log('FAIL ' + (e && e.message ? e.message : String(e)))
   try { await fetch('/report', { method: 'POST', body: 'FAIL ' + (e && e.message ? e.message : String(e)) + ' || ' + (e && e.stack ? e.stack.split(String.fromCharCode(10)).slice(0,4).join(' | ') : '') }) } catch {}
@@ -155,6 +175,13 @@ try {
       res.writeHead(200, { 'content-type': 'application/javascript' })
       return res.end(readFileSync(join(CLICKER, 'backend-browser.js')))
     }
+    // **浏览器栈需要的那几个模块** —— 它们都不依赖 Node
+    const seamModules = ['frame.js', 'message.js', 'stream.js', 'replay.js', 'bytes.js']
+    const seamName = (req.url ?? '').replace('/seam/', '')
+    if (seamModules.includes(seamName)) {
+      res.writeHead(200, { 'content-type': 'application/javascript' })
+      return res.end(readFileSync(join(SEAM, seamName)))
+    }
     res.writeHead(404); res.end()
   })
   await new Promise((r) => fileServer.listen(0, '127.0.0.1', r))
@@ -172,7 +199,7 @@ try {
       new Promise((r) => setTimeout(() => r('TIMEOUT: 页面没有回报'), 60_000)),
     ])
     await browser
-    assert.match(result, /HANDSHAKE_OK 32/, `浏览器侧失败：${result}`)
+    assert.match(result, /ECHO hatch saw: ping/, `浏览器侧失败：${result}`)
   } finally {
     await new Promise((r) => fileServer.close(r))
     await host.close()
