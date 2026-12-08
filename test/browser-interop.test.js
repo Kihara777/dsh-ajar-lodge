@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { createServer as createHttpsServer } from 'node:https'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createLodge } from '../src/server.js'
 import { connectHost } from '../../dsh-ajar-hatch/src/host.js'
@@ -188,18 +188,29 @@ try {
   const pagePort = fileServer.address().port
 
   try {
-    // 浏览器只管跑，结果靠它自己回报
-    const browser = run(CHROMIUM, [
+    // 浏览器只管跑，结果靠它自己回报 —— **而且跑完要自己杀掉它。**
+    // 无头浏览器打开页面之后不会主动退出，先前用 `execFile` 等它，
+    // 于是每条判据都要等满 120 秒的 execFile timeout 才结束：
+    // **判据是过的，而耗时看起来像挂住**（实测 120082ms）。
+    const browser = spawn(CHROMIUM, [
       '--headless', '--no-sandbox', '--disable-gpu', '--ignore-certificate-errors',
       `https://127.0.0.1:${pagePort}/`,
-    ], { timeout: 120_000 }).catch(() => ({ stdout: '' }))
+    ], { stdio: 'ignore' })
 
-    const result = await Promise.race([
-      report,
-      new Promise((r) => setTimeout(() => r('TIMEOUT: 页面没有回报'), 60_000)),
-    ])
-    await browser
-    assert.match(result, /ECHO hatch saw: ping/, `浏览器侧失败：${result}`)
+    // **计时器必须清掉。** 先前那个字面量 `setTimeout(…, 60_000)` 从没被 clear ——
+    // 于是即使页面立刻回报、判据也过了，事件循环里还挂着一个 60 秒的 timer，
+    // 测试进程要多等一分钟才退。症状：**分文件跑像"挂住"，而输出里一个 ✖ 都没有**。
+    let timer = null
+    try {
+      const result = await Promise.race([
+        report,
+        new Promise((r) => { timer = setTimeout(() => r('TIMEOUT: 页面没有回报'), 60_000) }),
+      ])
+      assert.match(result, /ECHO hatch saw: ping/, `浏览器侧失败：${result}`)
+    } finally {
+      clearTimeout(timer)
+      browser.kill('SIGKILL')
+    }
   } finally {
     await new Promise((r) => fileServer.close(r))
     await host.close()
