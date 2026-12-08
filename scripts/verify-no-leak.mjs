@@ -126,7 +126,12 @@ try {
     }
     if (!ready) { await cdp.close().catch(() => {}); cdp = null; await sleep(500) }
   }
-  if (!ready) throw new Error('没有可用的页面目标')
+  if (!ready) {
+    // **把目标列表打出来** —— 否则「没有可用页面」这句话查不动：
+    // 是浏览器没起、还是起来了但我们挑错了目标？
+    const list = await (await fetch(`http://127.0.0.1:${CDP}/json`)).json().catch(() => [])
+    throw new Error(`没有可用的页面目标。CDP 报的目标：${JSON.stringify(list.map((t) => ({ type: t.type, url: t.url?.slice(0, 60) })))}`)
+  }
 
   for (let i = 0; i < 100; i++) {
     if (await cdp.evaluate(`document.getElementById('code') !== null`)) break
