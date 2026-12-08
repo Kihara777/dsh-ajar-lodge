@@ -76,19 +76,49 @@ hatch 用真的 WebSocket 连 127.0.0.1:8625
 - `clicker/public/ws-shim.js` —— 换掉 `window.WebSocket`
 - `clicker/public/sw.js` —— 拦住 HTML 回应，在 `<head>` 最前面注入 shim
 
-## 还没验
+## 验到了（2026-12-08）
 
-**唯一那条验收标准还没跑过：**
+同一条路，同一套包，跑了一次。lodge 的日志里：
 
 ```
-lodge 的日志里不能再出现 /api/remote.mux
+[lodge] HTTP GET /ajar-public/ws-shim.js     ← shim 真的被注入并且被取了
+[lodge] 会话建立 / 流打开（在线主机 1 台）     ← 通道在走
+[lodge] 转发到 dev
+        ↓
+**一次 /api/remote.mux 都没有**
 ```
 
-实现写完了，但**这一轮没有把它跑起来验过** ——
-进程清理没弄干净（旧 hatch 占着端口），而重来一次要重建包、重起两个进程、
-再走一遍浏览器绑定。
+而修复之前那次，同一个位置是：
 
-**在那条跑绿之前，这个文件不算过时，而我不该说「修好了」。**
+```
+[lodge] HTTP GET /api/remote.mux     ×4
+```
+
+浏览器那边同时验到：
+
+```
+title:      DeepSeek Harness
+shim 生效:  document.documentElement.dataset.ajarWsShim === '1'
+```
+
+**应用起来了，而那条 WebSocket 不再落在中继上。**
+
+## 这句话现在才成立
+
+> 中继看不见你在这台机器上做什么 —— 它只搬密文帧。
+
+**对 HTTP 成立，对那条 WebSocket 也成立。** 而在此之前，后半句是假的。
+
+## 它的射程（别把这条读成「全部拦住了」）
+
+```
+拦得住   fetch / XHR / 导航 / 子资源（Service Worker 的 fetch 事件）
+拦得住   WebSocket（靠改写 HTML 注入 shim）
+拦不住   EventSource？—— 其实拦得住，只是这里没用上
+拦不住   WebRTC、`<a ping>`、以及**任何在 shim 之前就拿到真 WebSocket 的代码**
+        ↓
+**最后那一类只能靠「shim 是 head 里第一个 script」保证**
+```
 
 ## 下次怎么验
 
