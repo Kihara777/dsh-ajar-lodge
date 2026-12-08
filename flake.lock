@@ -1,0 +1,78 @@
+{
+  "nodes": {
+    "clicker": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796689540,
+        "narHash": "sha256-6gKt4oP/BpAfi5HKlLvZIKoXhLaAFssogFM5Ly+Be+Q=",
+        "owner": "Kihara777",
+        "repo": "dsh-ajar-clicker",
+        "rev": "021c5dca977e9236beb17d65e63679cf30bb8f8d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Kihara777",
+        "repo": "dsh-ajar-clicker",
+        "type": "github"
+      }
+    },
+    "hatch": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796689538,
+        "narHash": "sha256-3HFMwvm6pYpPLvx4T7FB1O+0YN2czi19Hvq43Gvkb3I=",
+        "owner": "Kihara777",
+        "repo": "dsh-ajar-hatch",
+        "rev": "0d9676b5308454176eaeca82f8b2b02b8475f3be",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Kihara777",
+        "repo": "dsh-ajar-hatch",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796087880,
+        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "clicker": "clicker",
+        "hatch": "hatch",
+        "nixpkgs": "nixpkgs",
+        "seam": "seam"
+      }
+    },
+    "seam": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796689536,
+        "narHash": "sha256-dVDQ5g/p96JSRbmbbR4+TTNx6f2yHcNqr0O6Lm/yXRU=",
+        "owner": "Kihara777",
+        "repo": "dsh-ajar-seam",
+        "rev": "69f04588c08738a11f631deb22610fe6ad991c86",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Kihara777",
+        "repo": "dsh-ajar-seam",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

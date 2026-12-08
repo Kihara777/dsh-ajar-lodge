@@ -33,6 +33,9 @@ in
     nativeBuildInputs = [ autoPatchelfHook ];
     buildInputs = [ stdenv.cc.cc.lib ];
     dontBuild = true;
+    # **解包之后 Nix 会自己 cd 进唯一的顶层目录**，于是 `package/.` 就找不到了
+    # （实测踩过：cannot stat 'package/.'）。钉住它，让 cwd 留在解包根。
+    sourceRoot = ".";
     # tarball 里已经是 `package/…`
     installPhase = ''
       runHook preInstall
@@ -49,11 +52,14 @@ in
     nativeBuildInputs = [ autoPatchelfHook ];
     buildInputs = [ stdenv.cc.cc.lib ];
     dontBuild = true;
+    sourceRoot = ".";
     installPhase = ''
       runHook preInstall
-      # 那个 tarball 解出来是 build/Release/*.node 加上几个 .so
-      mkdir -p $out/build/Release
-      cp -r ./. $out/build/Release/
+      # 那个 tarball 解出来就是 `build/Release/*.node` —— **整棵照搬**。
+      # 先前我把它拷进 `$out/build/Release/`，于是变成
+      # `build/Release/build/Release/`，而库只认前者（实测踩过两轮）。
+      mkdir -p $out
+      cp -r ./. $out/
       runHook postInstall
     '';
   };

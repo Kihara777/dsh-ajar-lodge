@@ -37,6 +37,18 @@
             url = "https://registry.npmjs.org/@fails-components/webtransport/-/webtransport-1.6.12.tgz";
             hash = "sha256-XEtzREvRdlIVF7DXqpOTzrw8HHDl0AtIkSWSzVdXVqQ=";
           };
+          # `@fails-components/webtransport` 自己要的几个纯 JS 依赖。
+          # **把它们的哈希也钉住** —— 否则构建期会去 npm 拿，那样不可复现。
+          npmTarball = name: url: hash: pkgs.fetchurl { inherit url hash; name = "${name}.tgz"; };
+          debugJs = npmTarball "debug" "https://registry.npmjs.org/debug/-/debug-4.3.4.tgz" "sha256-BJIsmy43poWN8rhwonjR06iqrX7Ew72EQn8NU8vyi88=";
+          msJs = npmTarball "ms" "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz" "sha256-9mFuFeUw7VUvnaotPOcZY5R8a8fJjJtk/T5nP9AmIsY=";
+          bindingsJs = npmTarball "bindings" "https://registry.npmjs.org/bindings/-/bindings-1.5.0.tgz" "sha256-13eBF4xb2JqRsfbFVWrNURsbWSfrE+KtgYnKwp7rCQc=";
+          fileUriJs = npmTarball "file-uri-to-path" "https://registry.npmjs.org/file-uri-to-path/-/file-uri-to-path-1.0.0.tgz" "sha256-VEDN9n51q5bzamvmPB1MPVQlWx0JcCc3EP7P6/qwb7M=";
+          # **quiche 那个包有两半**：JS 在 npm 上，`.node` 在 GitHub release 上。
+          # 只装一半的话运行时报 "Cannot find package …/index.js"（实测踩过）。
+          # **URL 要用作用域名** —— 短名会拿到一句 `{"error":"Not found"}`，
+          # 而 21 字节的"tarball"照样能算出一个哈希（实测踩过）。
+          quicheJs = npmTarball "quiche" "https://registry.npmjs.org/@fails-components/webtransport-transport-http3-quiche/-/webtransport-transport-http3-quiche-1.6.12.tgz" "sha256-h011lgxRXKeDpljVad48nGBqgWJG5Gjj0i59TiwgGEA=";
           h3Js = pkgs.fetchurl {
             url = "https://registry.npmjs.org/@currentspace/http3/-/http3-1.0.0.tgz";
             hash = "sha256-ZV0kHYB6aE1cV5sYV0Q+2a5aB2nulw+rlY+uxvRHztE=";
@@ -49,10 +61,20 @@
             cp -r ${seam}/src "$nm/@kihara777/dsh-ajar-seam"
             mkdir -p "$nm/@fails-components/webtransport"
             tar -xzf ${wtJs} -C "$nm/@fails-components/webtransport" --strip-components=1
-            cp -r ${prebuilt.quichePackage} "$nm/@fails-components/webtransport-transport-http3-quiche"
+            mkdir -p "$nm/@fails-components/webtransport-transport-http3-quiche"
+            tar -xzf ${quicheJs} -C "$nm/@fails-components/webtransport-transport-http3-quiche" --strip-components=1
+            # **整个取代替换，而不是往里拷** —— 往里拷会变成 build/build/Release，
+            # 而库要的是 build/Release（实测踩过）。
+            rm -rf "$nm/@fails-components/webtransport-transport-http3-quiche/build"
+            cp -r ${prebuilt.quichePackage}/build "$nm/@fails-components/webtransport-transport-http3-quiche/build"
             mkdir -p "$nm/@currentspace/http3"
             tar -xzf ${h3Js} -C "$nm/@currentspace/http3" --strip-components=1
             cp -r ${prebuilt.http3Package} "$nm/@currentspace/http3-linux-x64-gnu"
+            mkdir -p "$nm/debug" "$nm/ms" "$nm/bindings" "$nm/file-uri-to-path"
+            tar -xzf ${debugJs} -C "$nm/debug" --strip-components=1
+            tar -xzf ${msJs} -C "$nm/ms" --strip-components=1
+            tar -xzf ${bindingsJs} -C "$nm/bindings" --strip-components=1
+            tar -xzf ${fileUriJs} -C "$nm/file-uri-to-path" --strip-components=1
           '';
 
           ajar = pkgs.stdenv.mkDerivation {
@@ -70,15 +92,19 @@
               cp -r ${hatch}/bin     $out/lib/ajar/hatch-bin
               cp -r ${clicker}/src   $out/lib/ajar/clicker
               cp -r ${clicker}/public $out/lib/ajar/clicker-public
-              cp -r ${./src}         $out/lib/ajar/lodge
-              cp -r ${./bin}         $out/lib/ajar/lodge-bin
-              cp -r ${./scripts}     $out/lib/ajar/lodge-scripts 2>/dev/null || true
+              # **src 与 bin 必须保持兄弟关系** —— lodge.mjs 里写的是
+              # `../src/server.js`。一开始我把它们放成了 lodge/ 与 lodge-bin/，
+              # 于是运行时找不到模块（实测踩过）。
+              mkdir -p $out/lib/ajar/lodge
+              cp -r ${./src}     $out/lib/ajar/lodge/src
+              cp -r ${./bin}     $out/lib/ajar/lodge/bin
+              cp -r ${./scripts} $out/lib/ajar/lodge/scripts
 
               bash ${installer} $out/lib/ajar/node_modules
 
               mkdir -p $out/bin
               makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-lodge \
-                --add-flags "$out/lib/ajar/lodge-bin/lodge.mjs" \
+                --add-flags "$out/lib/ajar/lodge/bin/lodge.mjs" \
                 --set NODE_PATH "$out/lib/ajar/node_modules"
               runHook postInstall
             '';
