@@ -24,6 +24,11 @@ createQuicServer + connectQuicAsync + 自定义 ALPN('ajar/1')
 **Nix 友好**：它靠预编译的平台包（`@currentspace/http3-linux-x64-gnu`），
 `autoPatchelf` 就能处理，不需要编译。
 
+**两套平台包**（2026-12-08 补）：`linux-x64-gnu` 与 `linux-arm64-gnu`，
+四个哈希钉在 `nix/prebuilt.nix` 的一张表里。表里没有的平台会得到一句能读的错
+（「这个平台没有预编译的原生包」），而不是让 `fetchurl` 去撞一个 404 ——
+后者的报错是「unable to download」，看不出是平台的事。
+
 **它没有 WebTransport** —— 所以浏览器那半边不能用它。
 
 ## 实测二：WebTransport（`@fails-components/webtransport` 1.6.12）
@@ -53,6 +58,15 @@ https://github.com/fails-components/webtransport/releases/download/v1.6.12/
 
 **这是选它的关键理由** —— 我第一次装的时候它落到了源码分支（cmake-js 不存在），
 差点被误判成「不可用」。**落到源码分支不等于没有预编译。**
+
+**arm64 的也有**（2026-12-08 确认）：同一 release 下
+`webtransport-transport-http3-quiche-v1.6.12-napi-v6-linux-arm64.tar.gz`，
+HTTP 200、4,358,250 字节，哈希 `sha256-2zRMFc1MD46YJVgNg+ZfInCMMuq9p6AnhsawUSSJryg=`。
+
+> **验到哪为止**：URL 存在、哈希对（`nix store prefetch-file` 与固定输出派生都过）、
+> aarch64 下求值通过。**没验到的是构建** —— `autoPatchelfHook` 要真的执行 aarch64 的
+> ELF，那需要一台 aarch64 机器或者 binfmt。所以「aarch64 上跑得起来」这句话
+> 现在还是不成立的，只能说「产物拿得到、钉得住」。
 
 ## 踩到的 API 坑（省下次的时间）
 
