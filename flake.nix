@@ -88,8 +88,12 @@
               runHook preInstall
               mkdir -p $out/lib/ajar
               cp -r ${seam}/src      $out/lib/ajar/seam
-              cp -r ${hatch}/src     $out/lib/ajar/hatch
-              cp -r ${hatch}/bin     $out/lib/ajar/hatch-bin
+              # **每个组件内部 src 与 bin 都要是兄弟** —— 它们的入口都写
+              # `../src/…`。分成 `hatch/` 与 `hatch-bin/` 之后运行时找不到模块，
+              # 而这个错在 lodge 上已经踩过一次（实测两次，同一类）。
+              mkdir -p $out/lib/ajar/hatch
+              cp -r ${hatch}/src     $out/lib/ajar/hatch/src
+              cp -r ${hatch}/bin     $out/lib/ajar/hatch/bin
               cp -r ${clicker}/src   $out/lib/ajar/clicker
               cp -r ${clicker}/public $out/lib/ajar/clicker-public
               # **src 与 bin 必须保持兄弟关系** —— lodge.mjs 里写的是
@@ -106,6 +110,21 @@
               makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-lodge \
                 --add-flags "$out/lib/ajar/lodge/bin/lodge.mjs" \
                 --set NODE_PATH "$out/lib/ajar/node_modules"
+
+              # **主机那一边的三个入口。** 它们与 lodge 共用同一棵 node_modules，
+              # 所以 NODE_PATH 指的也是那一份 —— 协议只有一份，不该有两个副本。
+              #
+              # 而 hatch 的 bin 与 src 同样是兄弟关系（`../src/…`），保持原样。
+              makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-hatch-pair \
+                --add-flags "$out/lib/ajar/hatch/bin/pair.mjs" \
+                --set NODE_PATH "$out/lib/ajar/node_modules"
+              makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-hatch \
+                --add-flags "$out/lib/ajar/hatch/bin/hatch.mjs" \
+                --set NODE_PATH "$out/lib/ajar/node_modules"
+
+              # clicker 的那份页面与 worker —— 运维要能把它们指给 lodge。
+              # **不复制进两处**：一个路径，一个来源。
+              ln -s $out/lib/ajar/clicker-public $out/share-clicker 2>/dev/null || true
               runHook postInstall
             '';
           };
