@@ -1,0 +1,77 @@
+# 一条绕过隧道的通道：WebSocket
+
+> 2026-12-08 发现。**这是这一层目前唯一一处「中继能看见内容」的地方。**
+> 而它不是我写错了 —— 是浏览器不让我拦。
+
+## 证据
+
+跑通之后 lodge 的日志里出现：
+
+```
+[lodge] HTTP GET /api/remote.mux      ← 出现了四次
+```
+
+而 `/api/remote.mux` 本该被 Service Worker 拦下来，**根本到不了 lodge**。
+
+## 为什么拦不住
+
+dsh 自己的文档写着：
+
+> API Gateway 自己拥有 `/api/remote.mux` **WebSocket** 及其逻辑流。
+
+而**Service Worker 的 `fetch` 事件不覆盖 WebSocket**。这是浏览器的设计：
+`fetch` 事件管的是 HTTP 请求，而 WebSocket 是一个独立的协议升级，
+从 worker 的视角看它从未被"请求"过。
+
+同一类拦不住的还有：`EventSource`（这个其实拦得住）、WebRTC、`<img>` 之外的若干方案。
+**而 WebSocket 是唯一一个 dsh 真的用到的。**
+
+## 所以现在这句话是假的
+
+我一直在说：
+
+> 「中继看不见你在这台机器上做什么」——它只搬密文帧。
+
+**对 HTTP 请求成立，对那条 WebSocket 不成立。**
+
+而 `/api/remote.mux` 是 dsh 的**主 RPC 通道** —— 会话、消息、工具调用都从那里走。
+也就是说：**最要紧的那一条，现在恰恰是裸奔的。**
+
+## 为什么它没能让我早点发现
+
+因为**界面是好的**。应用渲染出来了（172 KB），会话能用，看起来一切正常 ——
+那条 WebSocket 失败之后 dsh 退回到了 HTTP POST 一元调用，
+而那些是走隧道的。
+
+**「能用」和「安全」在这里是两条独立的线，而我只验了前一条。**
+
+## 修法：在页面里换掉 `window.WebSocket`
+
+Service Worker 拦不到它，但**它可以改写 HTML** ——
+而那已经足够：在 dsh 的脚本跑起来之前，把 `window.WebSocket` 换成一个
+走我们通道的实现。
+
+```
+Worker 拦下导航请求
+        ↓
+拿到 dsh 的 HTML（它是从隧道来的，worker 手上有）
+        ↓
+在 <head> 最前面插一个 <script src="/ajar-public/ws-shim.js">
+        ↓
+页面里 window.WebSocket = 我们的实现
+        ↓
+它把帧通过 MessageChannel → Worker → 通道 → hatch
+        ↓
+hatch 用真的 WebSocket 连 127.0.0.1:8625
+```
+
+**这里有一条必须守住的纪律：shim 要在 dsh 的任何脚本之前执行。**
+`<head>` 里第一个 script 才能保证这一点；插在后面就来不及了。
+
+## 还没做
+
+- shim 本身
+- hatch 那边的 ws 转发（`op:'ws'`）
+- 一条判据：**lodge 的日志里不能再出现 `/api/remote.mux`**
+
+最后那条是这条修复的唯一验收标准。**在那之前，这个文件不算过时。**
