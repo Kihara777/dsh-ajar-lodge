@@ -68,10 +68,34 @@ hatch 用真的 WebSocket 连 127.0.0.1:8625
 **这里有一条必须守住的纪律：shim 要在 dsh 的任何脚本之前执行。**
 `<head>` 里第一个 script 才能保证这一点；插在后面就来不及了。
 
-## 还没做
+## 做完了什么（2026-12-08）
 
-- shim 本身
-- hatch 那边的 ws 转发（`op:'ws'`）
-- 一条判据：**lodge 的日志里不能再出现 `/api/remote.mux`**
+- `seam/src/ws.js` —— 三条小消息的形状
+- `hatch/src/websocket.js` —— 连本机的 ws，4 条判据（连上/按 id 找/关掉清表/连不上明确失败）
+- `hatch/src/session.js` —— 接上 `ws-open` / `ws-send` / `ws-close`
+- `clicker/public/ws-shim.js` —— 换掉 `window.WebSocket`
+- `clicker/public/sw.js` —— 拦住 HTML 回应，在 `<head>` 最前面注入 shim
 
-最后那条是这条修复的唯一验收标准。**在那之前，这个文件不算过时。**
+## 还没验
+
+**唯一那条验收标准还没跑过：**
+
+```
+lodge 的日志里不能再出现 /api/remote.mux
+```
+
+实现写完了，但**这一轮没有把它跑起来验过** ——
+进程清理没弄干净（旧 hatch 占着端口），而重来一次要重建包、重起两个进程、
+再走一遍浏览器绑定。
+
+**在那条跑绿之前，这个文件不算过时，而我不该说「修好了」。**
+
+## 下次怎么验
+
+```
+1. nix flake update hatch clicker seam && nix build
+2. 清干净旧进程（注意：pkill -f 会匹配到自己，要分开调用）
+3. 起 lodge + hatch，开本地面板记下 hostPublic
+4. 用 CDP 走一遍绑定（见 hatch/test/panel-webauthn-real.test.js 的写法）
+5. **看 lodge 的日志里有没有 /api/remote.mux**
+```
