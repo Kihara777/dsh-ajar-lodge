@@ -124,6 +124,15 @@ const hatchLines = []
 
 try {
   await sleep(4000)
+  // **先确认 lodge 真的起来了。**
+  //
+  // 少了这一句，端口被占时这条判据会**假绿**：它自己 spawn 的 lodge 起不来、
+  // 日志是空的，于是「泄漏 0 次」在空日志上永远成立。而浏览器可能连的是
+  // **别人起的那个 lodge**（页面照样打开，读数照样好看）。
+  // 实测踩过：本机留着一条 hatch 占着 8591，这一条绿得毫无根据。
+  if (!lodgeLines.some((l) => l.includes('[lodge] 页面'))) {
+    throw new Error(`lodge 没起来（端口被占？）。它的日志：\n  ${lodgeLines.slice(-5).join('\n  ') || '(空)'}`)
+  }
   hatch = spawn(HATCH_BIN, [], {
     env: {
       ...process.env,
@@ -192,7 +201,10 @@ try {
   // 那样这个读数在"注入坏了"和"注入好了"两种情况下都是「是」（撞红时踩过）。
   const shimRequests = lodgeLines.filter((l) => l.includes('/ajar-public/ws-shim.js'))
   const shimServed = shimRequests.some((l) => l.trimEnd().endsWith(' 200'))
-  const hostConnected = lodgeLines.some((l) => l.includes('在线主机'))
+  // **三种都算**：旧的 `在线主机`、报到时的 `主机上线`、按 hostId 分流时的 `流打开（目标 …）`。
+// 判据词跟着实现改，但**一次都不许放宽成"有任意一行 lodge 日志"** —— 那等于不判。
+  const hostConnected = lodgeLines.some((l) => l.includes('在线主机')
+    || l.includes('主机上线') || l.includes('流打开（目标'))
 
   console.log(`  title:        ${title}`)
   console.log(`  shim 生效:    ${shim === '1' ? '是' : '否'}`)

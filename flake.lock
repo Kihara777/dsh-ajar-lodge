@@ -3,11 +3,11 @@
     "clicker": {
       "flake": false,
       "locked": {
-        "lastModified": 1796702546,
-        "narHash": "sha256-kfKANqiWfLDLElskbfJC1gzLb5ixEXw4bPKl2dIJwLM=",
+        "lastModified": 1796729695,
+        "narHash": "sha256-lefogHKQzBj8SAOISUE0F7xDwOAbJVLxOWj4UigLN/E=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-clicker",
-        "rev": "59916b15090b4c231fe442fbb64b2579466e0711",
+        "rev": "82a924bc7c1bc999540050cda4a1d614f3fa2992",
         "type": "github"
       },
       "original": {
@@ -19,11 +19,11 @@
     "hatch": {
       "flake": false,
       "locked": {
-        "lastModified": 1796705114,
-        "narHash": "sha256-Im9AEfdoMqMYswb0NukY6YBaqwr6xEuJeRDYg3wrvh8=",
+        "lastModified": 1796729695,
+        "narHash": "sha256-BoOQdn8/BpHo3ts0RxIpxvbT8RMYF7LPZ9RKFKa+GiM=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-hatch",
-        "rev": "f21c6510474eb718e6531535a71d458e6b4b1b3a",
+        "rev": "510ed8d1efe5a0c7eb32bfbea567844aada44e50",
         "type": "github"
       },
       "original": {
