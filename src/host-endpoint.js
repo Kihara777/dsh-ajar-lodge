@@ -83,7 +83,10 @@ export async function startHostEndpoint({
    * 空闲多久算断。**服务端与客户端的期限取小的那个** ——
    * 所以两边都要放宽，只改一边没有用（实测踩过）。
    */
-  maxIdleTimeoutMs = 10 * 60_000,
+  // **空闲多久算断。QUIC 两端取小的那个** —— 只改一边没有用（实测踩过）。
+  // 原来两边都是 10 分钟：那意味着**中继被 -9 之后，主机要挂 10 分钟才发现**。
+  // 一条连真正的用户手上的连接，90 秒没有任何字节就已经死了。
+  maxIdleTimeoutMs = Number(process.env.AJAR_IDLE_MS ?? 90_000),
   log = () => {},
 }) {
   const server = createQuicServer({
@@ -108,7 +111,14 @@ export async function startHostEndpoint({
     session.on('stream', (stream) => {
       // **第一条流是报到**。之后 lodge 主动开的流不会回到这里。
       if (hostId !== null) {
-        log('意外的入站流 —— 忽略')
+        // **心跳流**：hatch 每 30 秒开一条单向流发一个 ping —— 它唯一的作用是
+        // 让这条连接不触发 idle timeout。收到就说明它还在，**不需要回**。
+        void (async () => {
+          try {
+            const msg = await readFrame(stream)
+            if (msg?.type !== 'ping') log('意外的入站流 —— 忽略')
+          } catch { /* 断在半路的心跳，不记账 */ }
+        })()
         return
       }
       void (async () => {
