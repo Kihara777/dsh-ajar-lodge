@@ -60,6 +60,23 @@ export class HostRegistry {
     return this.#hosts.has(hostId)
   }
 
+  /**
+   * **按公钥找主机。**
+   *
+   * 客户端带走的是主机公钥（`boot.html?host=…`），不是名字 —— 因为名字
+   * 谁都能报同一个，而公钥是它**本来就拿来握手的那一把**，可以验证。
+   *
+   * 返回 `null` 表示「这台不在线」—— 那是客户端要看到的那条错误，
+   * 而不是「随便挑一台在线的」。
+   */
+  findByPublicKey(publicKey) {
+    if (typeof publicKey !== 'string' || publicKey === '') return null
+    for (const [hostId, e] of this.#hosts) {
+      if (e.publicKey === publicKey) return { hostId, entry: e }
+    }
+    return null
+  }
+
   /** 在线的主机 —— **不返回 session**，只给名字与时间。 */
   list() {
     return [...this.#hosts.entries()].map(([hostId, e]) => ({
