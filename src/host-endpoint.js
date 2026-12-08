@@ -87,6 +87,11 @@ export async function startHostEndpoint({
   // 原来两边都是 10 分钟：那意味着**中继被 -9 之后，主机要挂 10 分钟才发现**。
   // 一条连真正的用户手上的连接，90 秒没有任何字节就已经死了。
   maxIdleTimeoutMs = Number(process.env.AJAR_IDLE_MS ?? 90_000),
+  /**
+   * 一台主机上线了。**用来按 hostId 注册连接路径** ——
+   * 库按注册时的 path 分流会话，所以每台主机要有自己的一条。
+   */
+  onHostOnline = null,
   log = () => {},
 }) {
   const server = createQuicServer({
@@ -135,6 +140,7 @@ export async function startHostEndpoint({
             publicKey: typeof hello.publicKey === 'string' ? hello.publicKey : null,
           })
           log(`主机上线：${hostId}`)
+          if (onHostOnline !== null) onHostOnline(hostId)
         } catch (e) {
           log(`报到失败：${e.message}`)
           session.close(1, 'BAD_HELLO')

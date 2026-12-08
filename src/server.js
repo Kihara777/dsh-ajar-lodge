@@ -122,7 +122,10 @@ export async function createLodge({
 
   // ── ② 主机端点 —— hatch 从这里连上来 ──────────────────────
   const registry = new HostRegistry()
-  const hosts = await startHostEndpoint({ port: hostPort, host, cert, key, registry, log })
+  const hosts = await startHostEndpoint({
+    port: hostPort, host, cert, key, registry, log,
+    onHostOnline: (hostId) => ensureConnectPath(hostId),
+  })
 
   // ── ③ WebTransport ────────────────────────────────────────
   const wt = new Http3Server({
@@ -189,6 +192,64 @@ export async function createLodge({
    * 单台的情况下这个兜底是诚实的；多台的情况下它必须变成明确的选择，
    * **所以这里在多于一台时拒绝**，而不是随便挑一台。
    */
+  /** **按 hostId 分发**：路径里已经说明了要连哪一台。 */
+  function dispatchTo(hostId, stream) {
+    const entry = registry.get(hostId)
+    if (entry === undefined) {
+      log(`这台主机不在线：${hostId} —— 关闭这条流`)
+      void quietly(async () => { await stream.writable.close() })
+      return
+    }
+    const upstream = entry.session.openStream()
+    entry.connections.add(upstream)
+    log(`转发到 ${hostId}`)
+    void pumpWebToNode(stream.readable, upstream)
+    void pumpNodeToWeb(upstream, stream.writable)
+    void quietly(async () => {
+      await new Promise((r) => upstream.once('close', r))
+      entry.connections.delete(upstream)
+    })
+  }
+
+  /**
+   * **每台主机一条连接路径。**
+   *
+   * 库按**注册时的 path** 分流会话（客户端连接时的 query 拿不到 —— 见探针），
+   * 所以「客户端要连哪一台」这件事只能写进 path：
+   *
+   * ```
+   * 客户端连  /api/ajar/connect/<hostId>
+   * lodge     主机上线时注册这一条，之后这条 path 上的会话全部转发给它
+   * ```
+   *
+   * 命名跟 dsh 的 `/api/ajar/*` 一致 —— 两边是不同 origin，但**是同一种风格**。
+   */
+  const hostPaths = new Set()
+  function ensureConnectPath(hostId) {
+    if (hostPaths.has(hostId)) return
+    hostPaths.add(hostId)
+    const path = `/api/ajar/connect/${encodeURIComponent(hostId)}`
+    const sessions = wt.sessionStream(path)
+    log(`注册连接路径：${path}`)
+    void quietly(async () => {
+      const reader = sessions.getReader()
+      for (;;) {
+        const { value: session, done } = await reader.read()
+        if (done) break
+        log(`会话建立（${hostId}）`)
+        void quietly(async () => {
+          const streams = session.incomingBidirectionalStreams.getReader()
+          for (;;) {
+            const { value: stream, done: sdone } = await streams.read()
+            if (sdone) break
+            log(`流打开（目标 ${hostId}）`)
+            dispatchTo(hostId, stream)
+          }
+        })
+      }
+    })
+  }
+
   function dispatch(stream) {
     const online = registry.list()
     if (online.length === 0) {

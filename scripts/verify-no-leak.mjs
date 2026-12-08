@@ -141,6 +141,9 @@ try {
   const boot = `https://127.0.0.1:${HTTP}/ajar-public/boot.html`
     + `?lodge=${encodeURIComponent(`https://127.0.0.1:${WT}`)}`
     + `&host=${encodeURIComponent(state.hostPublic)}`
+    // **连接路径要带 hostId** —— 库按注册时的 path 分流会话，
+    // 客户端连接时的 query 服务端拿不到（见 lodge 里那条探针）。
+    + `&id=${encodeURIComponent(state.hostId ?? '')}`
     + `&cert=${encodeURIComponent(fingerprint)}`
     + (TOKEN === '' ? '' : `&token=${encodeURIComponent(TOKEN)}`)
 
