@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sw-probe</title>
+<pre id="out">init</pre>
+<script type="module">
+const out = document.getElementById('out')
+const log = (s) => { out.textContent += s + '\n' }
+// **前缀从地址里推导** —— 探针常常要跑在子路径下（作用域就是这么踩出来的）
+const PREFIX = location.pathname.split('/').filter((x) => x !== '')[0] ?? 'swprobe'
+const report = async (s) => {
+  try { await fetch(`/${PREFIX}/report`, { method: 'POST', body: s }) } catch { /* 服务端不在就算了 */ }
+}
+try {
+  const reg = await navigator.serviceWorker.register(`/${PREFIX}/sw.js`, { scope: '/', type: 'module' })
+  log('registered')
+  await navigator.serviceWorker.ready
+  log('ready')
+  await report('ready controller=' + (navigator.serviceWorker.controller !== null))
+  const r = await fetch('/anything')
+  const t = await r.text()
+  log('fetch: ' + t.slice(0, 60))
+  await report('fetch: ' + t.slice(0, 60))
+} catch (e) {
+  log('ERR ' + e.message)
+  await report('ERR ' + e.message)
+}
+</script>
