@@ -14,6 +14,7 @@ import { connectHost } from '../../dsh-ajar-hatch/src/host.js'
 import { serveStream } from '../../dsh-ajar-hatch/src/session.js'
 import { createProxy } from '../../dsh-ajar-hatch/src/proxy.js'
 import { generateHybridKeyPair, encodePublic, base64Encode } from '../../dsh-ajar-seam/src/index.js'
+import { createAuthenticator } from '../../dsh-ajar-hatch/src/auth.js'
 import { createHash } from 'node:crypto'
 
 const CERT = process.env.AJAR_CERT ?? '/tmp/ajar-probe/cert.pem'
@@ -30,8 +31,13 @@ const fp = createHash('sha256')
 const clicker = new URL('../../dsh-ajar-clicker/', import.meta.url).pathname
 const seam = new URL('../../dsh-ajar-seam/', import.meta.url).pathname
 
+// **端口要固定。** IndexedDB 是按 origin 分的，而 origin 含端口 ——
+// 每次换端口就等于换一个浏览器身份，于是"绑定"永远绑不上（实测踩过）。
 const lodge = await createLodge({
   cert, key, host: '0.0.0.0',
+  httpPort: Number(process.env.AJAR_HTTP_PORT ?? 8443),
+  wtPort: Number(process.env.AJAR_WT_PORT ?? 8444),
+  hostPort: Number(process.env.AJAR_HOST_PORT ?? 8445),
   staticRoutes: [
     { prefix: '/ajar-seam/', dir: join(seam, 'src') },
     { prefix: '/ajar-clicker/', dir: join(clicker, 'src') },
@@ -80,8 +86,16 @@ const host = await connectHost({
   lodgeUrl: `https://127.0.0.1:${lodge.hostPort}`,
   hostId: 'dev', ca: cert, rejectUnauthorized: false,
   onStream: (stream) => {
-    void serveStream(stream, { staticKeyPair: hostKeyPair, proxy })
-      .catch((e) => console.log('[hatch]', e.message))
+    void serveStream(stream, {
+      staticKeyPair: hostKeyPair,
+      proxy,
+      // **名单从环境来** —— 空的话谁都不许，那正是默认该有的样子
+      authenticator: createAuthenticator({
+        allowed: (process.env.AJAR_ALLOWED ?? '').split(',').filter((x) => x !== ''),
+        statePath: process.env.AJAR_SEQ_FILE,
+        log: (m) => console.log('[auth]', m),
+      }),
+    }).catch((e) => console.log('[hatch]', e.message))
   },
 })
 for (let i = 0; i < 100 && !lodge.registry.has('dev'); i++) await new Promise((r) => setTimeout(r, 30))
