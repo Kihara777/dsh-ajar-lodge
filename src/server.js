@@ -78,7 +78,10 @@ export async function createLodge({
 
   const pageServer = createHttpsServer({ cert, key }, (req, res) => {
     const url = new URL(req.url ?? '/', 'https://x')
-    log(`HTTP ${req.method} ${url.pathname}`)
+    // **状态码要进日志。** 只打路径的话，「shim 取到了」与「shim 404」在日志里
+    // 长得一模一样 —— 验收脚本拿它当读数时，这两种情况就分不开（实测踩过：
+    // 撞红那次 `ws-shim.js` 明明 404，日志里读起来却像"取到了"）。
+    res.on('finish', () => log(`HTTP ${req.method} ${url.pathname} ${res.statusCode}`))
 
     // **诊断回话** —— 浏览器跑在另一个进程里，而从外面读不到它的控制台。
     if (req.method === 'POST' && url.pathname === '/ajar-report') {

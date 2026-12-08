@@ -74,6 +74,10 @@ const lodge = await createLodge({
   // 我在文档里写了 AJAR_HOST_PORT，而这里一直没接 —— 于是它绑在 0（随机），
   // 而 hatch 连文档说的那个端口会超时。**说明与实现的偏差，只有真的连一次才现形。**
   hostPort: Number(process.env.AJAR_HOST_PORT ?? 443),
+  // **页面自己的话要打出来。** `/ajar-report` 是 boot 页唯一的嘴 —— 它把
+  // 「哪个模块 import 失败 / worker 注册上没有 / 探针回了什么」一条条发回来。
+  // 而这里一直没接，于是那些消息全落在地上，页面白屏时外面一个字也看不到。
+  onReport: (line) => console.log(`[页面报告] ${line}`),
   log: (m) => console.log(`[lodge] ${m}`),
 })
 

@@ -120,12 +120,59 @@ shim 生效:  document.documentElement.dataset.ajarWsShim === '1'
 **最后那一类只能靠「shim 是 head 里第一个 script」保证**
 ```
 
-## 下次怎么验
+## 现在它是判据了（2026-12-08 晚）
+
+`scripts/verify-no-leak.mjs` 跑绿了，而且**两条臂都验过**：
 
 ```
-1. nix flake update hatch clicker seam && nix build
-2. 清干净旧进程（注意：pkill -f 会匹配到自己，要分开调用）
-3. 起 lodge + hatch，开本地面板记下 hostPublic
-4. 用 CDP 走一遍绑定（见 hatch/test/panel-webauthn-real.test.js 的写法）
-5. **看 lodge 的日志里有没有 /api/remote.mux**
+                        shim 生效   shim 被取                     /api/remote.mux 落在 lodge
+有 shim（该绿）             是        是（200）                              0 次
+缺 shim（该红）             否        否（请求了 1 次，都不是 200）             6 次
 ```
+
+两臂读的是**同一个位置**：lodge 进程自己打的日志，和浏览器里的 `document`。
+
+用法：
+
+```bash
+cd ~/dsh-ajar-lodge
+PKG=$(nix build .#ajar --print-out-paths --no-link)
+AJAR_CHROMIUM=…/bin/chromium \
+AJAR_LODGE_BIN=$PKG/bin/ajar-lodge \
+AJAR_HATCH_BIN=$PKG/bin/ajar-hatch \
+AJAR_TOKEN=$(cat /run/dsh/launch-token) \
+  node scripts/verify-no-leak.mjs
+```
+
+退出码：**0** 通过 / **1** 有泄漏或应用没起来 / **2** 前置缺失（缺 env、缺证书，
+或者**上一次的浏览器没清干净**）。
+
+### 卡住它的两个坑（都是「判决对、理由错」）
+
+1. **CDP 端口撞车。** 它把调试端口写死在 9230，而 9230 上坐着的是 **dsh 自己的
+   inspector target**（`dsh://host`，`type: page`，`webSocketDebuggerUrl` 一应俱全）。
+   `openCdp` 连上去，那里没有 `document`，四十次重试全失败，报出来却是
+   「没有可用的页面目标」。
+   → 现在让 Chrome 自己挑（`--remote-debugging-port=0`），从
+   `<profile>/DevToolsActivePort` 第一行读回来。
+2. **等到「页面」就宣布到了。** 那个页面会自己跳两次
+   （about:blank → boot.html → `/`）。盯 URL 的人在中间态上就停住，读到空 title。
+   → 现在等到 `document.title === 'DeepSeek Harness'` 为止；中途若出现绑定页就先绑一次。
+
+### 还有一条：**残留的浏览器会伪造泄漏**
+
+旧版在 `try` 里直接 `process.exit(1)`，而 **`process.exit` 跳过 `finally`** ——
+chrome / hatch / lodge 全留在机器上。那些页面的 dsh 会不停重连 `/api/remote.mux`，
+打到**下一次**的 lodge 上。
+
+实测：干净跑 **0 次**；有两个六分钟前残留的浏览器在时读到 **2 次** ——
+看起来像「修复不成立」，其实是**上一次的泄漏**。所以脚本开跑前查 `/proc`，
+有人占着那个 profile 就退出 2，并把清理命令打出来。
+
+## 下次怎么验
+
+1. `nix build .#ajar`（改了 lodge/clicker 之后重打包，别拿旧包验新代码）
+2. `node scripts/verify-no-leak.mjs`（带齐上面那四个 env）
+3. 绿了看两件事：`shim 被取: 是（200）`、`/api/remote.mux 落在 lodge 上: 0 次`
+4. **顺手撞一次红**：拷一份资产、删掉 `clicker-public/ws-shim.js`、
+   `AJAR_ASSETS` 指过去 —— 它必须退出 1。<br>判据不撞，你不知道它是在量还是在演。
