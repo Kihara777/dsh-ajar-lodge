@@ -16,6 +16,7 @@ import { connectHost } from '../../dsh-ajar-hatch/src/host.js'
 import { serveStream } from '../../dsh-ajar-hatch/src/session.js'
 import { createProxy } from '../../dsh-ajar-hatch/src/proxy.js'
 import { generateHybridKeyPair, encodePublic, base64Encode } from '../../dsh-ajar-seam/src/index.js'
+import { createAuthenticator } from '../../dsh-ajar-hatch/src/auth.js'
 
 const run = promisify(execFile)
 const CERT = '/tmp/ajar-probe/cert.pem'
@@ -70,7 +71,7 @@ test('**Service Worker 把整个 origin 搬进隧道**', {
   const host = await connectHost({
     lodgeUrl: `https://127.0.0.1:${lodge.hostPort}`,
     hostId: 'H1', ca: cert, rejectUnauthorized: false,
-    onStream: (stream) => { void serveStream(stream, { staticKeyPair: hostKeyPair, proxy }).catch(() => {}) },
+    onStream: (stream) => { void serveStream(stream, { staticKeyPair: hostKeyPair, proxy, authenticator: createAuthenticator({ allow: () => true }) }).catch(() => {}) },
   })
   for (let i = 0; i < 100 && !lodge.registry.has('H1'); i++) {
     await new Promise((r) => setTimeout(r, 30))
