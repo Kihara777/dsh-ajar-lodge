@@ -46,8 +46,32 @@ const base = createProxy({ target: DSH })
 // **把每条请求打出来** —— 那正是"还缺什么"的清单
 const proxy = {
   forwardStream: (req, onHead, onData) => {
-    console.log(`  → ${req.method} ${req.path}`)
-    return base.forwardStream(req, onHead, onData)
+    // **把状态与大小也打出来** —— 只有路径的话，看不出"回来了但是空的"
+    let status = 0
+    let type = ''
+    let bytes = 0
+    return base.forwardStream(
+      req,
+      async (head) => {
+        status = head.status
+        type = String(head.headers['content-type'] ?? '')
+        await onHead(head)
+      },
+      async (chunk) => {
+        bytes += chunk.length
+        await onData(chunk)
+      },
+    ).then(() => {
+      const short = req.path.length > 60 ? req.path.slice(0, 57) + '…' : req.path
+      console.log(`  ${status} ${String(bytes).padStart(7)}  ${type.split(';')[0].padEnd(24)} ${short}`)
+      // **403 那些要把送过去的头打出来** —— 只有路径看不出是谁拒的
+      if (status >= 400 && process.env.AJAR_VERBOSE === '1') {
+        console.log('    头:', JSON.stringify(req.headers).slice(0, 500))
+      }
+    }).catch((e) => {
+      console.log(`  ✗ ${req.path.slice(0, 50)} → ${e.message}`)
+      throw e
+    })
   },
   forward: (req) => base.forward(req),
 }
