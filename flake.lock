@@ -19,11 +19,11 @@
     "hatch": {
       "flake": false,
       "locked": {
-        "lastModified": 1796689538,
-        "narHash": "sha256-3HFMwvm6pYpPLvx4T7FB1O+0YN2czi19Hvq43Gvkb3I=",
+        "lastModified": 1796693793,
+        "narHash": "sha256-IiZ8xriC5rNrg2doEKQT8jhL/2MvtrUHNuwcUVHBujU=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-hatch",
-        "rev": "0d9676b5308454176eaeca82f8b2b02b8475f3be",
+        "rev": "5cf33bf03c384e523b39a2d4367403dca011b522",
         "type": "github"
       },
       "original": {
