@@ -128,6 +128,17 @@ export async function createLodge({
   const wt = new Http3Server({
     port: wtPort,
     host,
+    // **探针（默认关闭）**：库的 `requestHandler` 能拿到请求的 header（含 `:path`，
+    // 带 query）。如果它能用，客户端就可以用 `/ajar?host=<公钥>` 说明要连哪一台 ——
+    // **不必新增协议帧，也不依赖流的到达顺序**（那是我两次撞墙的地方）。
+    //
+    // 它只在 `AJAR_PROBE_PATH=1` 下挂上，正常路径一个字节都不变。
+    ...(process.env.AJAR_PROBE_PATH === '1' ? {
+      requestHandler: async ({ header }) => {
+        log(`[探针] session 请求：${JSON.stringify(header)}`)
+        return {}
+      },
+    } : {}),
     // **这个 secret 只用于会话 token 的签名**，不参与端到端加密。
     // 而端到端那一层 lodge 根本看不见。
     secret: cert.slice(0, 64) + key.slice(0, 64),
@@ -149,6 +160,13 @@ export async function createLodge({
       const { value: session, done } = await reader.read()
       if (done) break
       log('会话建立')
+      // **探针（默认关闭）**：`session.header` 是这条 WebTransport 会话的请求头，
+      // 里面有 `:path`（带 query）。如果它在，客户端就能用 `/ajar?host=<公钥>`
+      // 说明要连哪一台 —— 不必新增协议帧（那两次撞在并发流上）。
+      if (process.env.AJAR_PROBE_PATH === '1') {
+        // 用 console.error：测试常常传一个静默的 log
+        console.error(`[探针] header = ${JSON.stringify(session.header ?? null)}`)
+      }
       // **会话层自己收错误** —— 否则一次断开就带走进程
       void quietly(async () => {
         const streams = session.incomingBidirectionalStreams.getReader()
