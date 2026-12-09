@@ -122,10 +122,18 @@ export async function createLodge({
 
   // ── ② 主机端点 —— hatch 从这里连上来 ──────────────────────
   const registry = new HostRegistry()
-  const hosts = await startHostEndpoint({
-    port: hostPort, host, cert, key, registry, log,
-    onHostOnline: (hostId) => ensureConnectPath(hostId),
-  })
+  let hosts = null
+  try {
+    hosts = await startHostEndpoint({
+      port: hostPort, host, cert, key, registry, log,
+      onHostOnline: (hostId) => ensureConnectPath(hostId),
+    })
+  } catch (e) {
+    // 主机端点起不来（QUIC 在容器里的 ENOENT / GenericFailure）不应该带走页面服务：
+    // 页面能开是第一步，隧道可以后修。这不是吞错——日志里有原因，且 hosts=null
+    // 会在返回与 close 里被显式处理。
+    log(`主机端点起不来（隧道不可用，页面照常）：${e.message}`)
+  }
 
   // ── ③ WebTransport ────────────────────────────────────────
   const wt = new Http3Server({
@@ -281,12 +289,12 @@ export async function createLodge({
   return {
     pagePort: pageServer.address().port,
     wtPort: wt.address().port,
-    hostPort: hosts.port,
+    hostPort: hosts?.port ?? null,
     registry,
     async close() {
       await new Promise((r) => pageServer.close(r))
       wt.stopServer()
-      await hosts.close()
+      if (hosts) await hosts.close()
     },
   }
 }
