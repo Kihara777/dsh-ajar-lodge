@@ -133,6 +133,14 @@ export async function createLodge({
     // 页面能开是第一步，隧道可以后修。这不是吞错——日志里有原因，且 hosts=null
     // 会在返回与 close 里被显式处理。
     log(`主机端点起不来（隧道不可用，页面照常）：${e.message}`)
+    // 根因诊断：enrichRuntimeError 会把原始错误包进 cause；把栈与自有属性都打出来，
+    // 否则日志只剩一句被包装过的 message。
+    if (e.stack) log(`stack: ${e.stack}`)
+    if (e.cause) log(`cause: ${e.cause.stack ?? e.cause.message ?? String(e.cause)}`)
+    for (const k of Object.getOwnPropertyNames(e)) {
+      if (["stack", "message", "cause"].includes(k)) continue
+      try { log(`  ${k}=${JSON.stringify(e[k])}`) } catch { /* 不可序列化就跳过 */ }
+    }
   }
 
   // ── ③ WebTransport ────────────────────────────────────────
