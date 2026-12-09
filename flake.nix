@@ -128,7 +128,43 @@
               runHook postInstall
             '';
           };
+
+          /**
+           * **给 k3s 的那个镜像。**
+           *
+           * 它只是把同一个包（`ajar`）套进一个容器里 —— 没有第二份构建，
+           * 所以镜像里的 lodge 和本机跑的是**同一棵** store 树。
+           *
+           * 两个端口是 **UDP**（WebTransport 与主机端点），一个 TCP（页面）：
+           * k8s 的 Service 要按这个分开写，而 nginx 只管 TCP 那一个。
+           *
+           * 证书不烤进镜像 —— 挂载进来（`AJAR_CERT` / `AJAR_KEY`）。
+           * 把它烤进去，就等于在镜像里放了一把钥匙。
+           */
+          dockerImage = pkgs.dockerTools.buildImage {
+            name = "ajar-lodge";
+            tag = "latest";
+            copyToRoot = pkgs.buildEnv {
+              name = "ajar-root";
+              paths = [ ajar pkgs.cacert ];
+              pathsToLink = [ "/bin" "/lib" "/share-clicker" ];
+            };
+            config = {
+              Cmd = [ "/bin/ajar-lodge" ];
+              Env = [
+                "AJAR_HOST=0.0.0.0"
+                "AJAR_HTTP_PORT=8543"
+                "AJAR_WT_PORT=8544"
+                "AJAR_HOST_PORT=8545"
+              ];
+              ExposedPorts = {
+                "8543/tcp" = {};
+                "8544/udp" = {};
+                "8545/udp" = {};
+              };
+            };
+          };
         in
-        { default = ajar; inherit ajar; });
+        { default = ajar; inherit ajar; inherit dockerImage; });
     };
 }
