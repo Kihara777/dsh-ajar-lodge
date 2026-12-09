@@ -146,8 +146,8 @@
             tag = "latest";
             copyToRoot = pkgs.buildEnv {
               name = "ajar-root";
-              paths = [ ajar pkgs.cacert ];
-              pathsToLink = [ "/bin" "/lib" "/share-clicker" ];
+              paths = [ ajar pkgs.cacert pkgs.glibc ];
+              pathsToLink = [ "/bin" "/lib" "/lib64" "/share-clicker" ];
             };
             config = {
               Cmd = [ "/bin/ajar-lodge" ];
