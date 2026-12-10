@@ -149,6 +149,12 @@
               paths = [ ajar pkgs.cacert pkgs.glibc ];
               pathsToLink = [ "/bin" "/lib" "/lib64" "/share-clicker" ];
             };
+            # QUIC 的 qs_new 会找 /etc/ssl/cert.pem（见 ajar 的 strace）；
+            # cacert 里的路径是 ca-bundle.crt，补一个符号链接让它能读到。
+            extraCommands = ''
+              mkdir -p etc/ssl
+              ln -sf ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt etc/ssl/cert.pem
+            '';
             config = {
               Cmd = [ "/bin/ajar-lodge" ];
               Env = [
