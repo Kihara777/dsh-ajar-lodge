@@ -99,6 +99,9 @@ export async function startHostEndpoint({
     // **自定义 ALPN** —— 这条连接不跑 HTTP，只跑我们的报到与流。
     alpn: ['ajar-host/1'],
     maxIdleTimeoutMs,
+    // 诊断/回退：auto（默认）| fast（native）| portable（wasm）。
+    // 容器里 wasm 路径报 [h3:io|errno=2]，先允许显式选 native。
+    ...(process.env.AJAR_QUIC_RUNTIME ? { runtimeMode: process.env.AJAR_QUIC_RUNTIME } : {}),
   })
 
   server.on('error', (e) => log(`主机端点错误：${e.message}`))
