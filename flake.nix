@@ -82,7 +82,7 @@
             version = "0.1.0";
             dontUnpack = true;
             nativeBuildInputs = [ pkgs.makeWrapper pkgs.autoPatchelfHook ];
-            buildInputs = [ pkgs.nodejs_24 pkgs.stdenv.cc.cc.lib pkgs.zlib ];
+            buildInputs = [ pkgs.nodejs_22 pkgs.stdenv.cc.cc.lib pkgs.zlib ];
 
             installPhase = ''
               runHook preInstall
@@ -107,7 +107,7 @@
               bash ${installer} $out/lib/ajar/node_modules
 
               mkdir -p $out/bin
-              makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-lodge \
+              makeWrapper ${pkgs.nodejs_22}/bin/node $out/bin/ajar-lodge \
                 --add-flags "$out/lib/ajar/lodge/bin/lodge.mjs" \
                 --set NODE_PATH "$out/lib/ajar/node_modules"
 
@@ -115,10 +115,10 @@
               # 所以 NODE_PATH 指的也是那一份 —— 协议只有一份，不该有两个副本。
               #
               # 而 hatch 的 bin 与 src 同样是兄弟关系（`../src/…`），保持原样。
-              makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-hatch-pair \
+              makeWrapper ${pkgs.nodejs_22}/bin/node $out/bin/ajar-hatch-pair \
                 --add-flags "$out/lib/ajar/hatch/bin/pair.mjs" \
                 --set NODE_PATH "$out/lib/ajar/node_modules"
-              makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/ajar-hatch \
+              makeWrapper ${pkgs.nodejs_22}/bin/node $out/bin/ajar-hatch \
                 --add-flags "$out/lib/ajar/hatch/bin/hatch.mjs" \
                 --set NODE_PATH "$out/lib/ajar/node_modules"
 
