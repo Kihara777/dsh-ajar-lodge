@@ -19,13 +19,13 @@ let
   prod = {
     "x86_64-linux" = {
       http3Name = "x64";
-      http3Hash = "sha256-+2wDTgJCb/yMJ2zPeb94fCI5J4Mq1ieFcyUrtZmZ/9E=";
+      http3Hash = "sha256-DwmDvE1rAdnlMhOgskPNVjZE43s2reWqeltt1XdGNdA=";
       quicheName = "x64";
       quicheHash = "sha256-9NO6OHK7g+ZjCaCRbyqhQxJuYDW/fesZJpT1wLVF4aI=";
     };
     "aarch64-linux" = {
       http3Name = "arm64";
-      http3Hash = "sha256-Qi9PuuU/hpGw3VUOLwcXRZ3XaqFtCsrcjrmfBlPxEDE=";
+      http3Hash = "sha256-oAaKNG9MCkwHkLGB2mzHXXcZKBlsoILv1QZmcKBKUnM=";
       quicheName = "arm64";
       quicheHash = "sha256-2zRMFc1MD46YJVgNg+ZfInCMMuq9p6AnhsawUSSJryg=";
     };
@@ -37,7 +37,7 @@ let
 
   # @currentspace/http3 的平台包：一个 .node，20 MB 左右
   http3Linux = fetchurl {
-    url = "https://registry.npmjs.org/@currentspace/http3-linux-${p.http3Name}-gnu/-/http3-linux-${p.http3Name}-gnu-1.0.0.tgz";
+    url = "https://registry.npmjs.org/@currentspace/http3-linux-${p.http3Name}-gnu/-/http3-linux-${p.http3Name}-gnu-1.0.1.tgz";
     hash = p.http3Hash;
   };
 
@@ -53,7 +53,7 @@ in
   /** 解出来的两个目录，可以直接摆进 node_modules。 */
   http3Package = stdenv.mkDerivation {
     pname = "http3-linux-${p.http3Name}-gnu";
-    version = "1.0.0";
+    version = "1.0.1";
     src = http3Linux;
     nativeBuildInputs = [ autoPatchelfHook ];
     buildInputs = [ stdenv.cc.cc.lib ];

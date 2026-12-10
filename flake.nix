@@ -50,8 +50,8 @@
           # 而 21 字节的"tarball"照样能算出一个哈希（实测踩过）。
           quicheJs = npmTarball "quiche" "https://registry.npmjs.org/@fails-components/webtransport-transport-http3-quiche/-/webtransport-transport-http3-quiche-1.6.12.tgz" "sha256-h011lgxRXKeDpljVad48nGBqgWJG5Gjj0i59TiwgGEA=";
           h3Js = pkgs.fetchurl {
-            url = "https://registry.npmjs.org/@currentspace/http3/-/http3-1.0.0.tgz";
-            hash = "sha256-ZV0kHYB6aE1cV5sYV0Q+2a5aB2nulw+rlY+uxvRHztE=";
+            url = "https://registry.npmjs.org/@currentspace/http3/-/http3-1.0.1.tgz";
+            hash = "sha256-05NfDC1plkuJh+nVjBb3xUsWLBcUzS6gUD9IhkTUrIM=";
           };
 
           installer = pkgs.writeShellScript "ajar-install-nm" ''
