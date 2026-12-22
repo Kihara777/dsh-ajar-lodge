@@ -36,3 +36,9 @@
 
 **骨架期。** 旧的 `dsh-webauthn-server` 冻结不动，
 迁过来的账记在 [seam 的 MIGRATION.md](https://github.com/Kihara777/dsh-ajar-seam/blob/main/docs/MIGRATION.md)。
+
+## 许可
+
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
+[MITNC-1.0](LICENSE)（MIT + NO CLAUDE License）
