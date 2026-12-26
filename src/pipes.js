@@ -14,7 +14,7 @@
  */
 
 /** 浏览器 → 主机。读完就关，**不留下半开的流**。 */
-export async function pumpWebToNode(webReadable, nodeWritable) {
+export async function pumpWebToNode(webReadable, nodeWritable, log = () => {}) {
   const reader = webReadable.getReader()
   try {
     for (;;) {
@@ -26,8 +26,9 @@ export async function pumpWebToNode(webReadable, nodeWritable) {
       })
     }
     nodeWritable.end()
-  } catch {
+  } catch (e) {
     // 任何一边断了，另一边也该断 —— 留一条半开的流比断掉更糟
+    log(`pumpWebToNode 断了（浏览器→主机）：${e?.message ?? e}`)
     try { nodeWritable.destroy?.() } catch { /* 已经没了 */ }
   }
 }
@@ -44,14 +45,15 @@ export async function pumpWebToNode(webReadable, nodeWritable) {
  * 所以改用 Node 流的**异步迭代**：它自己管好监听器的生命周期，
  * 不会在两次迭代之间留出空窗。
  */
-export async function pumpNodeToWeb(nodeReadable, webWritable) {
+export async function pumpNodeToWeb(nodeReadable, webWritable, log = () => {}) {
   const writer = webWritable.getWriter()
   try {
     for await (const chunk of nodeReadable) {
       await writer.write(chunk)
     }
     await writer.close()
-  } catch {
+  } catch (e) {
+    log(`pumpNodeToWeb 断了（主机→浏览器）：${e?.message ?? e}`)
     try { await writer.abort() } catch { /* 已经没了 */ }
   }
 }

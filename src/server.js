@@ -219,8 +219,8 @@ export async function createLodge({
     const upstream = entry.session.openStream()
     entry.connections.add(upstream)
     log(`转发到 ${hostId}`)
-    void pumpWebToNode(stream.readable, upstream)
-    void pumpNodeToWeb(upstream, stream.writable)
+    void pumpWebToNode(stream.readable, upstream, log)
+    void pumpNodeToWeb(upstream, stream.writable, log)
     void quietly(async () => {
       await new Promise((r) => upstream.once('close', r))
       entry.connections.delete(upstream)
@@ -286,8 +286,8 @@ export async function createLodge({
     log(`转发到 ${hostEntry.hostId}`)
     // **两个方向各搬各的**，lodge 不看内容。
     // 一边是 Web Streams、一边是 Node 流，所以要各自的搬运器。
-    void pumpWebToNode(stream.readable, upstream)
-    void pumpNodeToWeb(upstream, stream.writable)
+    void pumpWebToNode(stream.readable, upstream, log)
+    void pumpNodeToWeb(upstream, stream.writable, log)
     void quietly(async () => {
       await new Promise((r) => upstream.once('close', r))
       entry.connections.delete(upstream)
