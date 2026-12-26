@@ -3,11 +3,11 @@
     "clicker": {
       "flake": false,
       "locked": {
-        "lastModified": 1798272660,
-        "narHash": "sha256-lHDBnP+vLhWZDxJhUugp+T/+VrgFiGvcjiBnPssmmgg=",
+        "lastModified": 1798297323,
+        "narHash": "sha256-NH2ymPtlGAzqbNcOCZlZuOYDUo3eJtr1BjAidvJnJXQ=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-clicker",
-        "rev": "b0d4c907024120ee0aa8ae2ba474674a45017f45",
+        "rev": "84a2d5e5da435450a6d06f216108a5ef27fd3a15",
         "type": "github"
       },
       "original": {
