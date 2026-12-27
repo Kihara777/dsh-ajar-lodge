@@ -47,13 +47,20 @@ export async function pumpWebToNode(webReadable, nodeWritable, log = () => {}) {
  */
 export async function pumpNodeToWeb(nodeReadable, webWritable, log = () => {}) {
   const writer = webWritable.getWriter()
+  let chunks = 0
+  let bytes = 0
   try {
     for await (const chunk of nodeReadable) {
+      chunks += 1
+      bytes += chunk.length ?? chunk.byteLength ?? 0
+      // **诊断**：第一块写之前打一声 —— 看是不是卡在 write 上（2026-12-27）
+      if (chunks === 1) log(`pumpNodeToWeb 第一块：${bytes}B`)
       await writer.write(chunk)
     }
+    log(`pumpNodeToWeb 写完：${chunks}块 ${bytes}B`)
     await writer.close()
   } catch (e) {
-    log(`pumpNodeToWeb 断了（主机→浏览器）：${e?.message ?? e}`)
+    log(`pumpNodeToWeb 断了（${chunks}块后）：${e?.message ?? e}`)
     try { await writer.abort() } catch { /* 已经没了 */ }
   }
 }
