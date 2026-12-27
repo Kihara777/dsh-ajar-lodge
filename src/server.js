@@ -209,6 +209,7 @@ export async function createLodge({
    * **所以这里在多于一台时拒绝**，而不是随便挑一台。
    */
   /** **按 hostId 分发**：路径里已经说明了要连哪一台。 */
+  let nextStreamId = 0
   function dispatchTo(hostId, stream) {
     const entry = registry.get(hostId)
     if (entry === undefined) {
@@ -218,9 +219,11 @@ export async function createLodge({
     }
     const upstream = entry.session.openStream()
     entry.connections.add(upstream)
-    log(`转发到 ${hostId}`)
-    void pumpWebToNode(stream.readable, upstream, log)
-    void pumpNodeToWeb(upstream, stream.writable, log)
+    const id = ++nextStreamId
+    log(`流 #${id} 转发到 ${hostId}`)
+    const tagged = (m) => log(`流 #${id} ${m}`)
+    void pumpWebToNode(stream.readable, upstream, tagged)
+    void pumpNodeToWeb(upstream, stream.writable, tagged)
     void quietly(async () => {
       await new Promise((r) => upstream.once('close', r))
       entry.connections.delete(upstream)
@@ -283,11 +286,13 @@ export async function createLodge({
     const entry = registry.get(hostEntry.hostId)
     const upstream = entry.session.openStream()
     entry.connections.add(upstream)
-    log(`转发到 ${hostEntry.hostId}`)
+    const id = ++nextStreamId
+    log(`流 #${id} 转发到 ${hostEntry.hostId}`)
+    const tagged = (m) => log(`流 #${id} ${m}`)
     // **两个方向各搬各的**，lodge 不看内容。
     // 一边是 Web Streams、一边是 Node 流，所以要各自的搬运器。
-    void pumpWebToNode(stream.readable, upstream, log)
-    void pumpNodeToWeb(upstream, stream.writable, log)
+    void pumpWebToNode(stream.readable, upstream, tagged)
+    void pumpNodeToWeb(upstream, stream.writable, tagged)
     void quietly(async () => {
       await new Promise((r) => upstream.once('close', r))
       entry.connections.delete(upstream)
