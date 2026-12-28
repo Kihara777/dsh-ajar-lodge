@@ -52,9 +52,10 @@ export async function pumpNodeToWeb(nodeReadable, webWritable, log = () => {}) {
   try {
     for await (const chunk of nodeReadable) {
       chunks += 1
-      bytes += chunk.length ?? chunk.byteLength ?? 0
-      // **诊断**：第一块写之前打一声 —— 看是不是卡在 write 上（2026-12-27）
-      if (chunks === 1) log(`pumpNodeToWeb 第一块：${bytes}B`)
+      const size = chunk.length ?? chunk.byteLength ?? 0
+      bytes += size
+      // **诊断**：每块大小都打（换算 27 块总字节对不对得上 6 个 head + body）
+      log(`pumpNodeToWeb 块#${chunks}：${size}B（共${bytes}B）`)
       await writer.write(chunk)
     }
     log(`pumpNodeToWeb 写完：${chunks}块 ${bytes}B`)
