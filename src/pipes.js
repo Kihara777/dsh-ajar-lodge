@@ -57,6 +57,7 @@ export async function pumpNodeToWeb(nodeReadable, webWritable, log = () => {}) {
       // **诊断**：每块大小都打（换算 27 块总字节对不对得上 6 个 head + body）
       log(`pumpNodeToWeb 块#${chunks}：${size}B（共${bytes}B）`)
       await writer.write(chunk)
+      log(`pumpNodeToWeb 写完块#${chunks}`)
     }
     log(`pumpNodeToWeb 写完：${chunks}块 ${bytes}B`)
     await writer.close()
