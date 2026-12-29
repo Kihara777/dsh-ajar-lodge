@@ -59,11 +59,11 @@
     "seam": {
       "flake": false,
       "locked": {
-        "lastModified": 1798580746,
-        "narHash": "sha256-S/oJEdLckhn55yBj0mTiIDrSnQYF4si1kjKdxFt9YJs=",
+        "lastModified": 1798581306,
+        "narHash": "sha256-c/bWY61iIvmnn9hyf4+rt37Ghla1GbeuPugjP7zAWfs=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-seam",
-        "rev": "403860643c3707426b455aa6d7e9867a0a1fc282",
+        "rev": "971078a660c381935fa94305dc1d64e3b851527f",
         "type": "github"
       },
       "original": {
