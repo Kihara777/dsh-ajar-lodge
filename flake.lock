@@ -3,11 +3,11 @@
     "clicker": {
       "flake": false,
       "locked": {
-        "lastModified": 1798581853,
-        "narHash": "sha256-N1a31wTLIijz2UdqUWm7MHUMOo5LOoeT7lzewN6ybn8=",
+        "lastModified": 1798582823,
+        "narHash": "sha256-DpE0oPxmkSqYA6VPw9G0VvzduD1klDyIzTqDykIKeV8=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-clicker",
-        "rev": "3ff6c05083ac5d67434e3a0f624db54315819253",
+        "rev": "ed2466e0642a481556184cbded397871aefe8f2d",
         "type": "github"
       },
       "original": {
@@ -59,11 +59,11 @@
     "seam": {
       "flake": false,
       "locked": {
-        "lastModified": 1798581306,
-        "narHash": "sha256-c/bWY61iIvmnn9hyf4+rt37Ghla1GbeuPugjP7zAWfs=",
+        "lastModified": 1798582820,
+        "narHash": "sha256-6XWNPYTHRzNCGJ7vyQnXtVD/IjeXWU/YpI4VXC3hiWI=",
         "owner": "Kihara777",
         "repo": "dsh-ajar-seam",
-        "rev": "971078a660c381935fa94305dc1d64e3b851527f",
+        "rev": "7190ab70c92e04e5d48063910a24b7c50842c537",
         "type": "github"
       },
       "original": {
