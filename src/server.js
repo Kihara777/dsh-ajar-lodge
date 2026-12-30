@@ -26,7 +26,7 @@ import { Http3Server, quicheLoaded } from '@fails-components/webtransport'
 import { WebSocketServer } from 'ws'
 import { HostRegistry } from './hosts.js'
 import { pumpWebToNode, pumpNodeToWeb } from './pipes.js'
-import { startHostEndpoint } from './host-endpoint.js'
+import { createHostWsHandler } from './host-endpoint.js'
 
 /**
  * 这个库在会话关闭时会把错误推给所有流。
@@ -131,6 +131,14 @@ export async function createLodge({
   pageServer.on('upgrade', (req, socket, head) => {
     let u
     try { u = new URL(req.url ?? '/', 'https://x') } catch { socket.destroy(); return }
+    // **主机（hatch）的 WebSocket** —— 与浏览器的 WS 共用一个 upgrade 入口
+    if (u.pathname === '/ajar-host-ws') {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        log('WS 连接 /ajar-host-ws')
+        hostWsHandler(ws)
+      })
+      return
+    }
     let handle = null
     if (u.pathname === '/ajar') handle = (stream) => dispatch(stream)
     else if (u.pathname.startsWith('/api/ajar/connect/')) {
@@ -166,29 +174,14 @@ export async function createLodge({
     return { readable, writable }
   }
 
-  // ── ② 主机端点 —— hatch 从这里连上来 ──────────────────────
+  // ── ② 主机端点 —— hatch 从这里连上来（WebSocket，2026-12-30） ──────
+  // 旧的裸 QUIC 换成了 WS：由 pageServer 的 upgrade 处理 `/ajar-host-ws`。
   const registry = new HostRegistry()
-  let hosts = null
-  try {
-    hosts = await startHostEndpoint({
-      port: hostPort, host, cert, key, registry, log,
-      onHostOnline: (hostId) => ensureConnectPath(hostId),
-    })
-  } catch (e) {
-    // 主机端点起不来（QUIC 在容器里的 ENOENT / GenericFailure）不应该带走页面服务：
-    // 页面能开是第一步，隧道可以后修。这不是吞错——日志里有原因，且 hosts=null
-    // 会在返回与 close 里被显式处理。
-    log(`主机端点起不来（隧道不可用，页面照常）：${e.message}`)
-    // 根因诊断：enrichRuntimeError 会把原始错误包进 cause；把栈与自有属性都打出来，
-    // 否则日志只剩一句被包装过的 message。
-    if (e.stack) log(`stack: ${e.stack}`)
-    if (e.cause) log(`cause: ${e.cause.stack ?? e.cause.message ?? String(e.cause)}`)
-    for (const k of Object.getOwnPropertyNames(e)) {
-      if (["stack", "message", "cause"].includes(k)) continue
-      try { log(`  ${k}=${JSON.stringify(e[k])}`) } catch { /* 不可序列化就跳过 */ }
-    }
-  }
-
+  const hostWsHandler = createHostWsHandler({
+    registry,
+    onHostOnline: (hostId) => ensureConnectPath(hostId),
+    log,
+  })
   // ── ③ WebTransport ────────────────────────────────────────
   const wt = new Http3Server({
     port: wtPort,
@@ -348,12 +341,12 @@ export async function createLodge({
   return {
     pagePort: pageServer.address().port,
     wtPort: wt.address().port,
-    hostPort: hosts?.port ?? null,
+    // **host 端点已经折进 pageServer 的 upgrade**（/ajar-host-ws）—— 没有独立端口了
+    hostPort: null,
     registry,
     async close() {
       await new Promise((r) => pageServer.close(r))
       wt.stopServer()
-      if (hosts) await hosts.close()
     },
   }
 }
