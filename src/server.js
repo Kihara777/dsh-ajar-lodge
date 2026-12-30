@@ -23,10 +23,9 @@ import { readFileSync, existsSync, statSync } from 'node:fs'
 import { createServer as createHttpsServer } from 'node:https'
 import { join } from 'node:path'
 import { Http3Server, quicheLoaded } from '@fails-components/webtransport'
-import { WebSocketServer } from 'ws'
 import { HostRegistry } from './hosts.js'
 import { pumpWebToNode, pumpNodeToWeb } from './pipes.js'
-import { createHostWsHandler } from './host-endpoint.js'
+import { startHostEndpoint } from './host-endpoint.js'
 
 /**
  * 这个库在会话关闭时会把错误推给所有流。
@@ -121,67 +120,29 @@ export async function createLodge({
     pageServer.listen(httpPort, host, resolve)
   })
 
-  // ── WebSocket 隧道（TCP）───────────────────────────────────
-  //
-  // 2026-12-30：到 VPS 的 QUIC（UDP）在这条链路上只有 ~1KB/s（每 ~2 个 RTT
-  // 才一个 1226B 的包），而 TCP 是 4.25MB/s。所以把浏览器的隧道从 WebTransport
-  // 换成 WebSocket —— 路径与 WT 时一致（`/ajar` 或 `/api/ajar/connect/<hostId>`），
-  // 由 nginx 在 443 上 upgrade 到这里。
-  const wss = new WebSocketServer({ noServer: true })
-  pageServer.on('upgrade', (req, socket, head) => {
-    let u
-    try { u = new URL(req.url ?? '/', 'https://x') } catch { socket.destroy(); return }
-    // **主机（hatch）的 WebSocket** —— 与浏览器的 WS 共用一个 upgrade 入口
-    if (u.pathname === '/ajar-host-ws') {
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        log('WS 连接 /ajar-host-ws')
-        hostWsHandler(ws)
-      })
-      return
+  // ── ② 主机端点 —— hatch 从这里连上来 ──────────────────────
+  const registry = new HostRegistry()
+  let hosts = null
+  try {
+    hosts = await startHostEndpoint({
+      port: hostPort, host, cert, key, registry, log,
+      onHostOnline: (hostId) => ensureConnectPath(hostId),
+    })
+  } catch (e) {
+    // 主机端点起不来（QUIC 在容器里的 ENOENT / GenericFailure）不应该带走页面服务：
+    // 页面能开是第一步，隧道可以后修。这不是吞错——日志里有原因，且 hosts=null
+    // 会在返回与 close 里被显式处理。
+    log(`主机端点起不来（隧道不可用，页面照常）：${e.message}`)
+    // 根因诊断：enrichRuntimeError 会把原始错误包进 cause；把栈与自有属性都打出来，
+    // 否则日志只剩一句被包装过的 message。
+    if (e.stack) log(`stack: ${e.stack}`)
+    if (e.cause) log(`cause: ${e.cause.stack ?? e.cause.message ?? String(e.cause)}`)
+    for (const k of Object.getOwnPropertyNames(e)) {
+      if (["stack", "message", "cause"].includes(k)) continue
+      try { log(`  ${k}=${JSON.stringify(e[k])}`) } catch { /* 不可序列化就跳过 */ }
     }
-    let handle = null
-    if (u.pathname === '/ajar') handle = (stream) => dispatch(stream)
-    else if (u.pathname.startsWith('/api/ajar/connect/')) {
-      const hostId = decodeURIComponent(u.pathname.slice('/api/ajar/connect/'.length))
-      handle = (stream) => dispatchTo(hostId, stream)
-    }
-    if (handle === null) { socket.destroy(); return }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      log(`WS 连接 ${u.pathname}`)
-      handle(adaptWs(ws))
-    })
-  })
-
-  /** 把一条 WebSocket 适配成「有 readable/writable 的流」（与 WebTransport stream 同形）。 */
-  function adaptWs(ws) {
-    const readable = new ReadableStream({
-      start(controller) {
-        ws.on('message', (data) => controller.enqueue(new Uint8Array(data)))
-        ws.on('close', () => { try { controller.close() } catch { /* 已关 */ } })
-        ws.on('error', (e) => { try { controller.error(e) } catch { /* 已关 */ } })
-      },
-      cancel() { try { ws.close() } catch { /* 已没 */ } },
-    })
-    const writable = new WritableStream({
-      write(chunk) {
-        return new Promise((resolve, reject) => {
-          ws.send(chunk, (err) => (err ? reject(err) : resolve()))
-        })
-      },
-      close() { try { ws.close() } catch { /* 已没 */ } },
-      abort() { try { ws.terminate() } catch { /* 已没 */ } },
-    })
-    return { readable, writable }
   }
 
-  // ── ② 主机端点 —— hatch 从这里连上来（WebSocket，2026-12-30） ──────
-  // 旧的裸 QUIC 换成了 WS：由 pageServer 的 upgrade 处理 `/ajar-host-ws`。
-  const registry = new HostRegistry()
-  const hostWsHandler = createHostWsHandler({
-    registry,
-    onHostOnline: (hostId) => ensureConnectPath(hostId),
-    log,
-  })
   // ── ③ WebTransport ────────────────────────────────────────
   const wt = new Http3Server({
     port: wtPort,
@@ -248,7 +209,6 @@ export async function createLodge({
    * **所以这里在多于一台时拒绝**，而不是随便挑一台。
    */
   /** **按 hostId 分发**：路径里已经说明了要连哪一台。 */
-  let nextStreamId = 0
   function dispatchTo(hostId, stream) {
     const entry = registry.get(hostId)
     if (entry === undefined) {
@@ -258,11 +218,9 @@ export async function createLodge({
     }
     const upstream = entry.session.openStream()
     entry.connections.add(upstream)
-    const id = ++nextStreamId
-    log(`流 #${id} 转发到 ${hostId}`)
-    const tagged = (m) => log(`流 #${id} ${m}`)
-    void pumpWebToNode(stream.readable, upstream, tagged)
-    void pumpNodeToWeb(upstream, stream.writable, tagged)
+    log(`转发到 ${hostId}`)
+    void pumpWebToNode(stream.readable, upstream)
+    void pumpNodeToWeb(upstream, stream.writable)
     void quietly(async () => {
       await new Promise((r) => upstream.once('close', r))
       entry.connections.delete(upstream)
@@ -325,13 +283,11 @@ export async function createLodge({
     const entry = registry.get(hostEntry.hostId)
     const upstream = entry.session.openStream()
     entry.connections.add(upstream)
-    const id = ++nextStreamId
-    log(`流 #${id} 转发到 ${hostEntry.hostId}`)
-    const tagged = (m) => log(`流 #${id} ${m}`)
+    log(`转发到 ${hostEntry.hostId}`)
     // **两个方向各搬各的**，lodge 不看内容。
     // 一边是 Web Streams、一边是 Node 流，所以要各自的搬运器。
-    void pumpWebToNode(stream.readable, upstream, tagged)
-    void pumpNodeToWeb(upstream, stream.writable, tagged)
+    void pumpWebToNode(stream.readable, upstream)
+    void pumpNodeToWeb(upstream, stream.writable)
     void quietly(async () => {
       await new Promise((r) => upstream.once('close', r))
       entry.connections.delete(upstream)
@@ -341,12 +297,12 @@ export async function createLodge({
   return {
     pagePort: pageServer.address().port,
     wtPort: wt.address().port,
-    // **host 端点已经折进 pageServer 的 upgrade**（/ajar-host-ws）—— 没有独立端口了
-    hostPort: null,
+    hostPort: hosts?.port ?? null,
     registry,
     async close() {
       await new Promise((r) => pageServer.close(r))
       wt.stopServer()
+      if (hosts) await hosts.close()
     },
   }
 }

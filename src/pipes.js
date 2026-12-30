@@ -14,7 +14,7 @@
  */
 
 /** 浏览器 → 主机。读完就关，**不留下半开的流**。 */
-export async function pumpWebToNode(webReadable, nodeWritable, log = () => {}) {
+export async function pumpWebToNode(webReadable, nodeWritable) {
   const reader = webReadable.getReader()
   try {
     for (;;) {
@@ -26,9 +26,8 @@ export async function pumpWebToNode(webReadable, nodeWritable, log = () => {}) {
       })
     }
     nodeWritable.end()
-  } catch (e) {
+  } catch {
     // 任何一边断了，另一边也该断 —— 留一条半开的流比断掉更糟
-    log(`pumpWebToNode 断了（浏览器→主机）：${e?.message ?? e}`)
     try { nodeWritable.destroy?.() } catch { /* 已经没了 */ }
   }
 }
@@ -45,24 +44,14 @@ export async function pumpWebToNode(webReadable, nodeWritable, log = () => {}) {
  * 所以改用 Node 流的**异步迭代**：它自己管好监听器的生命周期，
  * 不会在两次迭代之间留出空窗。
  */
-export async function pumpNodeToWeb(nodeReadable, webWritable, log = () => {}) {
+export async function pumpNodeToWeb(nodeReadable, webWritable) {
   const writer = webWritable.getWriter()
-  let chunks = 0
-  let bytes = 0
   try {
     for await (const chunk of nodeReadable) {
-      chunks += 1
-      const size = chunk.length ?? chunk.byteLength ?? 0
-      bytes += size
-      // **诊断**：每块大小都打（换算 27 块总字节对不对得上 6 个 head + body）
-      log(`pumpNodeToWeb 块#${chunks}：${size}B（共${bytes}B）`)
       await writer.write(chunk)
-      log(`pumpNodeToWeb 写完块#${chunks}`)
     }
-    log(`pumpNodeToWeb 写完：${chunks}块 ${bytes}B`)
     await writer.close()
-  } catch (e) {
-    log(`pumpNodeToWeb 断了（${chunks}块后）：${e?.message ?? e}`)
+  } catch {
     try { await writer.abort() } catch { /* 已经没了 */ }
   }
 }
