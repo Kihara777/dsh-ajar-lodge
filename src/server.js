@@ -23,6 +23,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs'
 import { createServer as createHttpsServer } from 'node:https'
 import { join } from 'node:path'
 import { Http3Server, quicheLoaded } from '@fails-components/webtransport'
+import { WebSocketServer } from 'ws'
 import { HostRegistry } from './hosts.js'
 import { pumpWebToNode, pumpNodeToWeb } from './pipes.js'
 import { startHostEndpoint } from './host-endpoint.js'
@@ -119,6 +120,51 @@ export async function createLodge({
     pageServer.once('error', reject)
     pageServer.listen(httpPort, host, resolve)
   })
+
+  // ── WebSocket 隧道（TCP）───────────────────────────────────
+  //
+  // 2026-12-30：到 VPS 的 QUIC（UDP）在这条链路上只有 ~1KB/s（每 ~2 个 RTT
+  // 才一个 1226B 的包），而 TCP 是 4.25MB/s。所以把浏览器的隧道从 WebTransport
+  // 换成 WebSocket —— 路径与 WT 时一致（`/ajar` 或 `/api/ajar/connect/<hostId>`），
+  // 由 nginx 在 443 上 upgrade 到这里。
+  const wss = new WebSocketServer({ noServer: true })
+  pageServer.on('upgrade', (req, socket, head) => {
+    let u
+    try { u = new URL(req.url ?? '/', 'https://x') } catch { socket.destroy(); return }
+    let handle = null
+    if (u.pathname === '/ajar') handle = (stream) => dispatch(stream)
+    else if (u.pathname.startsWith('/api/ajar/connect/')) {
+      const hostId = decodeURIComponent(u.pathname.slice('/api/ajar/connect/'.length))
+      handle = (stream) => dispatchTo(hostId, stream)
+    }
+    if (handle === null) { socket.destroy(); return }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      log(`WS 连接 ${u.pathname}`)
+      handle(adaptWs(ws))
+    })
+  })
+
+  /** 把一条 WebSocket 适配成「有 readable/writable 的流」（与 WebTransport stream 同形）。 */
+  function adaptWs(ws) {
+    const readable = new ReadableStream({
+      start(controller) {
+        ws.on('message', (data) => controller.enqueue(new Uint8Array(data)))
+        ws.on('close', () => { try { controller.close() } catch { /* 已关 */ } })
+        ws.on('error', (e) => { try { controller.error(e) } catch { /* 已关 */ } })
+      },
+      cancel() { try { ws.close() } catch { /* 已没 */ } },
+    })
+    const writable = new WritableStream({
+      write(chunk) {
+        return new Promise((resolve, reject) => {
+          ws.send(chunk, (err) => (err ? reject(err) : resolve()))
+        })
+      },
+      close() { try { ws.close() } catch { /* 已没 */ } },
+      abort() { try { ws.terminate() } catch { /* 已没 */ } },
+    })
+    return { readable, writable }
+  }
 
   // ── ② 主机端点 —— hatch 从这里连上来 ──────────────────────
   const registry = new HostRegistry()

@@ -44,6 +44,9 @@
           msJs = npmTarball "ms" "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz" "sha256-9mFuFeUw7VUvnaotPOcZY5R8a8fJjJtk/T5nP9AmIsY=";
           bindingsJs = npmTarball "bindings" "https://registry.npmjs.org/bindings/-/bindings-1.5.0.tgz" "sha256-13eBF4xb2JqRsfbFVWrNURsbWSfrE+KtgYnKwp7rCQc=";
           fileUriJs = npmTarball "file-uri-to-path" "https://registry.npmjs.org/file-uri-to-path/-/file-uri-to-path-1.0.0.tgz" "sha256-VEDN9n51q5bzamvmPB1MPVQlWx0JcCc3EP7P6/qwb7M=";
+          # **WebSocket 服务端**（ws 8.23.4，纯 JS，无强制依赖）—— 2026-12-30：
+          # QUIC（UDP）在这条链路上只有 ~1KB/s，换成 TCP 的 WS。
+          wsJs = npmTarball "ws" "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz" "sha256-WZkPi0sxCaetPOAHlr9b/FmofiiX6dEEt5ngUXM5rHY=";
           # **quiche 那个包有两半**：JS 在 npm 上，`.node` 在 GitHub release 上。
           # 只装一半的话运行时报 "Cannot find package …/index.js"（实测踩过）。
           # **URL 要用作用域名** —— 短名会拿到一句 `{"error":"Not found"}`，
@@ -75,6 +78,8 @@
             tar -xzf ${msJs} -C "$nm/ms" --strip-components=1
             tar -xzf ${bindingsJs} -C "$nm/bindings" --strip-components=1
             tar -xzf ${fileUriJs} -C "$nm/file-uri-to-path" --strip-components=1
+            mkdir -p "$nm/ws"
+            tar -xzf ${wsJs} -C "$nm/ws" --strip-components=1
           '';
 
           ajar = pkgs.stdenv.mkDerivation {
